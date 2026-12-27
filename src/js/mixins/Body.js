@@ -230,6 +230,17 @@
         });
         let cellInner;
 
+        if(column.align){
+          switch (column.align){
+            case 'right':
+              cell.classList.add(CELL_ALIGN_RIGHT);
+              break;
+            case 'center':
+              cell.classList.add(CELL_ALIGN_CENTER);
+              break;
+          }
+        }
+
         if(column.format){
           value = column.format({
             item,

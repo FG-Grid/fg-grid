@@ -5,8 +5,8 @@
   const GridMixinColumnFlex = {
     calcFlexColumns(config, width){
       const me = this;
-      const scrollBarWidth = 17;
-      const flexAmount = me.flexAmount;
+      let scrollBarWidth = 17;
+      let flexAmount = me.flexAmount;
       let columns = me.columns;
 
       if(config){
@@ -21,9 +21,24 @@
         width = rect.width;
       }
 
+      const pinned = columns.some(column => !column.hidden && column.pinned);
+
+      if(pinned && me.bodyEl && me.scroller){
+        width = me.bodyEl.clientWidth;
+        scrollBarWidth = me.scroller.isVerticalVisible() ? me.scroller.scrollBarWidth : 0;
+        me.$flexScrollBarWidth = scrollBarWidth;
+      }
+
+      if(pinned){
+        flexAmount = 0;
+      }
+
       columns.forEach((column) => {
+        if(pinned && column.hidden) return;
         if(!column.flex){
           columnsWidthWithoutFlex += column.width;
+        } else if(pinned){
+          flexAmount += column.flex;
         }
       });
 
@@ -33,7 +48,7 @@
       columns.forEach(column => {
         column.left = left;
 
-        if(column.flex){
+        if(column.flex && (!pinned || !column.hidden)){
           let newColumnWidth = oneFlexWidth * column.flex;
           let minColumnWidth = column.minWidth || me.minColumnWidth;
           let maxColumnWidth = column.maxWidth;

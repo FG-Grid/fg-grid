@@ -204,7 +204,7 @@
       });
 
       const gutter = me.bodyEl && me.scroller?.isVerticalVisible() ? me.scroller.scrollBarWidth : 0;
-      const enabled = ordered && centerCount > 0 && total + gutter > viewport &&
+      const enabled = ordered && centerCount > 0 &&
         leftWidth + rightWidth + gutter + 48 <= viewport && !!(leftWidth || rightWidth);
 
       return {
@@ -240,6 +240,11 @@
       const root = '#' + CSS.escape(me.id);
       let rules = '';
       let offset = 0;
+      const hasFreeSpace = geometry.enabled && geometry.total + geometry.gutter < geometry.viewport;
+
+      if(hasFreeSpace){
+        rules += root + ' :is(.fg-row,.fg-row-group){width:' + (geometry.total - geometry.rightWidth) + 'px;}';
+      }
 
       if(geometry.enabled){
         rules += root + ' .fg-pin-control-clipped {visibility:hidden !important;}';
@@ -253,6 +258,10 @@
 
         if(column.pinned === 'right'){
           rules += select + '.fg-header-cell > .fg-header-cell-resize {left:0;right:auto;}';
+
+          if(hasFreeSpace){
+            rules += select + ':is(.fg-cell,.fg-row-group-cell){height:calc(100% + var(--grid-row-border-bottom-width));box-sizing:border-box;border-bottom:var(--grid-row-border-bottom-width) solid var(--grid-row-border-bottom-color);}';
+          }
         }
       };
 

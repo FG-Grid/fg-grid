@@ -1,5 +1,5 @@
 const Fancy$1 = {
-  version: '2.0.2',
+  version: '2.0.3',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -3476,7 +3476,17 @@ Fancy.copyText = (text) => {
         const previousGutter = grid.pinnedScrollGutter;
         const wasPinned = grid.pinningActive;
         me.setHorizontalSize();
-        if(previousGutter !== grid.pinnedScrollGutter || wasPinned !== grid.pinningActive) me.generateNewRange();
+
+        if(grid.pinningActive && grid.flexAmount && grid.resizeDownColumnIndex === undefined &&
+          grid.$flexScrollBarWidth !== undefined && grid.$flexScrollBarWidth !== grid.pinnedScrollGutter){
+          grid.calcFlexColumns();
+          grid.reCalcColumnsPositions();
+          grid.updateWidth();
+          grid.updateCellPositions();
+          me.generateNewRange();
+        } else if(previousGutter !== grid.pinnedScrollGutter || wasPinned !== grid.pinningActive){
+          me.generateNewRange();
+        }
       }
     }
     isHorizontalVisible() {
@@ -5554,7 +5564,7 @@ Fancy.copyText = (text) => {
       });
 
       const gutter = me.bodyEl && me.scroller?.isVerticalVisible() ? me.scroller.scrollBarWidth : 0;
-      const enabled = ordered && centerCount > 0 && total + gutter > viewport &&
+      const enabled = ordered && centerCount > 0 &&
         leftWidth + rightWidth + gutter + 48 <= viewport && !!(leftWidth || rightWidth);
 
       return {
@@ -5590,6 +5600,11 @@ Fancy.copyText = (text) => {
       const root = '#' + CSS.escape(me.id);
       let rules = '';
       let offset = 0;
+      const hasFreeSpace = geometry.enabled && geometry.total + geometry.gutter < geometry.viewport;
+
+      if(hasFreeSpace){
+        rules += root + ' :is(.fg-row,.fg-row-group){width:' + (geometry.total - geometry.rightWidth) + 'px;}';
+      }
 
       if(geometry.enabled){
         rules += root + ' .fg-pin-control-clipped {visibility:hidden !important;}';
@@ -5603,6 +5618,10 @@ Fancy.copyText = (text) => {
 
         if(column.pinned === 'right'){
           rules += select + '.fg-header-cell > .fg-header-cell-resize {left:0;right:auto;}';
+
+          if(hasFreeSpace){
+            rules += select + ':is(.fg-cell,.fg-row-group-cell){height:calc(100% + var(--grid-row-border-bottom-width));box-sizing:border-box;border-bottom:var(--grid-row-border-bottom-width) solid var(--grid-row-border-bottom-color);}';
+          }
         }
       };
 
@@ -7076,6 +7095,17 @@ Fancy.copyText = (text) => {
           left: column.left + 'px'
         });
         let cellInner;
+
+        if(column.align){
+          switch (column.align){
+            case 'right':
+              cell.classList.add(CELL_ALIGN_RIGHT);
+              break;
+            case 'center':
+              cell.classList.add(CELL_ALIGN_CENTER);
+              break;
+          }
+        }
 
         if(column.format){
           value = column.format({
@@ -10337,8 +10367,8 @@ Fancy.copyText = (text) => {
   const GridMixinColumnFlex = {
     calcFlexColumns(config, width){
       const me = this;
-      const scrollBarWidth = 17;
-      const flexAmount = me.flexAmount;
+      let scrollBarWidth = 17;
+      let flexAmount = me.flexAmount;
       let columns = me.columns;
 
       if(config){
@@ -10353,9 +10383,24 @@ Fancy.copyText = (text) => {
         width = rect.width;
       }
 
+      const pinned = columns.some(column => !column.hidden && column.pinned);
+
+      if(pinned && me.bodyEl && me.scroller){
+        width = me.bodyEl.clientWidth;
+        scrollBarWidth = me.scroller.isVerticalVisible() ? me.scroller.scrollBarWidth : 0;
+        me.$flexScrollBarWidth = scrollBarWidth;
+      }
+
+      if(pinned){
+        flexAmount = 0;
+      }
+
       columns.forEach((column) => {
+        if(pinned && column.hidden) return;
         if(!column.flex){
           columnsWidthWithoutFlex += column.width;
+        } else if(pinned){
+          flexAmount += column.flex;
         }
       });
 
@@ -10365,7 +10410,7 @@ Fancy.copyText = (text) => {
       columns.forEach(column => {
         column.left = left;
 
-        if(column.flex){
+        if(column.flex && (!pinned || !column.hidden)){
           let newColumnWidth = oneFlexWidth * column.flex;
           let minColumnWidth = column.minWidth || me.minColumnWidth;
           let maxColumnWidth = column.maxWidth;

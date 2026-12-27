@@ -389,7 +389,17 @@
         const previousGutter = grid.pinnedScrollGutter;
         const wasPinned = grid.pinningActive;
         me.setHorizontalSize();
-        if(previousGutter !== grid.pinnedScrollGutter || wasPinned !== grid.pinningActive) me.generateNewRange();
+
+        if(grid.pinningActive && grid.flexAmount && grid.resizeDownColumnIndex === undefined &&
+          grid.$flexScrollBarWidth !== undefined && grid.$flexScrollBarWidth !== grid.pinnedScrollGutter){
+          grid.calcFlexColumns();
+          grid.reCalcColumnsPositions();
+          grid.updateWidth();
+          grid.updateCellPositions();
+          me.generateNewRange();
+        } else if(previousGutter !== grid.pinnedScrollGutter || wasPinned !== grid.pinningActive){
+          me.generateNewRange();
+        }
       }
     }
     isHorizontalVisible() {
