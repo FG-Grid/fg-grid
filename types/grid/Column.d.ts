@@ -89,6 +89,7 @@ export interface Column<TData = any> {
   sortable?: boolean;
   resizable?: boolean;
   draggable?: boolean;
+  pinned?: 'left' | 'right' | null;
   hidden?: boolean;
   index?: keyof TData;
   dataIndex?: boolean;
@@ -111,6 +112,7 @@ export interface Column<TData = any> {
   editable?: boolean;
   rowGroup?: boolean;
   rowGroupOrder?: number;
+  /** Child column definitions. Groups may contain further groups at arbitrary depth. */
   children?: Column<TData>[];
 
   checkboxSelection?: boolean;

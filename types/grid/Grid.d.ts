@@ -81,6 +81,8 @@ declare class Grid<TData = any> implements GridConfig<TData> {
   getColumn(index: string): Column<TData>;
   getColumnById(id: string): Column<TData>;
   setColumns(columns: Column<TData>[]): void;
+  pinColumn(id: string, side?: 'left' | 'right' | null): void;
+  unpinColumn(id: string): void;
 
   // Data
   setData(data: TData[]): void;

@@ -147,6 +147,7 @@
       me.renderVisibleRows();
       me.renderVisibleHeaderCells();
       me.filterBar && me.renderVisibleFilterBarCells();
+      me.updatePinnedHeaderControls();
       me.activeCell && me.initKeyNavigation();
 
       me.ons();
@@ -201,22 +202,16 @@
       me.filterBar && me.renderFilterBar();
       me.renderBody();
       me.scroller.render();
+      me.scroller.calcViewRange();
     }
     updateWidth(){
       const me = this;
       const width = me.getTotalColumnsWidth();
-      const headerWidth = width + me.scroller.scrollBarWidth;
-      const bodyWidth = width;
-
-      me.headerInnerEl.style.width = headerWidth + 'px';
+      // Scroller owns the actual scrollable widths (including the center gutter).
+      // Do not temporarily shrink them: at max scroll that clamps scrollLeft.
       me.headerInnerContainerEl.style.width = width + 'px';
-      me.bodyInnerContainerEl.style.width = bodyWidth + 'px';
-
-      if(me.filterBar){
-        me.filterBarInnerEl.style.width = headerWidth + 'px';
-        me.filterBarInnerContainerEl.style.width = width + 'px';
-      }
-
+      if(me.nestedHeaderContainerEl) me.nestedHeaderContainerEl.style.width = width + 'px';
+      if(me.filterBar) me.filterBarInnerContainerEl.style.width = width + 'px';
       me.scroller.setHorizontalSize();
     }
     renderHeader() {
@@ -235,17 +230,16 @@
         width: (columnsWidth + scrollBarWidth) + 'px'
       });
 
-      if(columnsLevel > 1){
-        const headerInnerGroup1ContainerEl = div([HEADER_ROW, HEADER_ROW_COLUMN_GROUP], {
-          height: headerRowHeight + 'px',
-          width: columnsWidth + 'px'
+      if(me.nestedColumnHeaders){
+        me.nestedHeaderContainerEl = div([HEADER_ROW, HEADER_ROW_COLUMN_GROUP, 'fg-nested-header-groups'], {
+          width: columnsWidth + 'px',
+          height: (columnsLevel * headerRowHeight) + 'px'
         });
-        headerInnerEl.appendChild(headerInnerGroup1ContainerEl);
-        me.headerInnerGroup1ContainerEl = headerInnerGroup1ContainerEl;
+        headerInnerEl.appendChild(me.nestedHeaderContainerEl);
       }
 
       const headerInnerContainerEl = div(HEADER_ROW, {
-        height: headerRowHeight + 'px',
+        height: (me.nestedColumnHeaders ? columnsLevel * headerRowHeight : headerRowHeight) + 'px',
         width: columnsWidth + 'px'
       });
 
@@ -355,12 +349,12 @@
       if(config.columns){
         config.columns = Fancy.deepClone(config.columns);
         me.prepareGroupHeaderColumns(config);
+        config.columns = me.orderPinnedColumns(config.columns);
 
         let left = 0;
         let newRowGroupsOrder = false;
 
         me.generateColumnIds(config.columns);
-        config.columns2 && me.generateColumnIds(config.columns2);
 
         if(config.rowGroupType === 'column') {
           config.rowGroupColumn = config.rowGroupColumn || {};
@@ -442,20 +436,11 @@
             } else {
               config.columns.unshift(rowGroupColumn);
             }
-
-            if(config.columnsLevel > 1){
-              config.columns2.unshift({
-                ignore: true
-              });
-
-              me.generateColumnId(config.columns2[0]);
-              config.columns[0].columnGroupSpanHeight = true;
-            }
           }
         }
 
-        let prevGroupColumn;
-        config.columns.forEach((column, columnIndex) => {
+        config.columns = me.orderPinnedColumns(config.columns);
+        config.columns.forEach(column => {
           if(column.type === 'order'){
             if((rowGroups.length || config.rowGroupBar) && config.rowGroupType !== 'column'){
               console.error('FG-Grid: Order column is not supported for row grouping with rowGroupType equals to "row"');
@@ -487,20 +472,6 @@
           }
 
           column.left = left;
-
-          if(config.columnsLevel > 1){
-            const groupColumnAtIndex = config.columns2[columnIndex];
-
-            if(groupColumnAtIndex.spanning){
-              prevGroupColumn.width += column.width;
-              groupColumnAtIndex.left = left;
-              groupColumnAtIndex.width = column.width;
-            } else if(groupColumnAtIndex.ignore !== true){
-              prevGroupColumn = groupColumnAtIndex;
-              groupColumnAtIndex.left = left;
-              groupColumnAtIndex.width = column.width;
-            }
-          }
 
           if(!column.hidden){
             left += column.width;
@@ -573,13 +544,8 @@
     reCalcColumnsPositions(){
       const me = this;
 
-      me.columns.reduce((left, column, columnIndex) => {
+      me.columns.reduce((left, column) => {
         column.left = left;
-
-        if(me.columnsLevel > 1){
-          const columnLevel2 = me.columns2[columnIndex];
-          columnLevel2.left = left;
-        }
 
         return left + (column.hidden? 0: column.width);
       }, 0);
@@ -653,6 +619,10 @@
       }
     }
     destroy(){
+      clearTimeout(this.$pinAnimationTimer);
+      this.clearColumnPinDropPreview();
+      this.destroyHeaderCellMenuList();
+      this.scroller.resizeObserver?.disconnect();
       this.touchScroller.destroy();
       this.gridEl.remove();
     }

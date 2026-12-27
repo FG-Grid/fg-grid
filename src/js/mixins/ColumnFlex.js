@@ -8,13 +8,9 @@
       const scrollBarWidth = 17;
       const flexAmount = me.flexAmount;
       let columns = me.columns;
-      let columnsLevel = me.columnsLevel;
-      let columns2 = me.columns2;
 
       if(config){
         columns = config.columns;
-        columnsLevel = config.columnsLevel;
-        columns2 = config.columns2;
       }
 
       let left = 0;
@@ -34,8 +30,7 @@
       let flexWidth = width - columnsWidthWithoutFlex - scrollBarWidth;
 
       let oneFlexWidth = flexWidth / flexAmount;
-      let prevGroupColumn;
-      columns.forEach((column, columnIndex) => {
+      columns.forEach(column => {
         column.left = left;
 
         if(column.flex){
@@ -50,20 +45,6 @@
           }
 
           column.width = newColumnWidth;
-        }
-
-        if(columnsLevel > 1){
-          const groupColumnAtIndex = columns2[columnIndex];
-
-          if(groupColumnAtIndex.spanning){
-            prevGroupColumn.width += column.width;
-            groupColumnAtIndex.left = left;
-            groupColumnAtIndex.width = column.width;
-          } else if(groupColumnAtIndex.ignore !== true){
-            prevGroupColumn = groupColumnAtIndex;
-            groupColumnAtIndex.left = left;
-            groupColumnAtIndex.width = column.width;
-          }
         }
 
         if(!column.hidden){

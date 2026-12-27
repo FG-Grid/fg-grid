@@ -364,6 +364,7 @@
         if(!headerCell) return;
 
         headerCell.remove?.();
+        delete column.headerCellEl;
 
         if (me.filterBar) {
           const filterCell = me.filterBarEl.querySelector(`[col-index="${columnIndex}"]`);
@@ -373,7 +374,8 @@
             delete column.filterField;
           }
 
-          filterCell.remove?.();
+          filterCell?.remove();
+          delete column.filterCellEl;
         }
 
         me.renderedRowsIdMap.forEach(rowEl => {
@@ -426,15 +428,21 @@
 
       rowEl.addEventListener('mouseenter', this.onRowMouseEnter.bind(this));
 
+      me.renderPinnedRowCells(rowEl, index, 'left');
+
       let columnStart = me.scroller.columnViewStart,
         columnEnd = me.scroller.columnViewEnd;
 
       for (let i = columnStart; i <= columnEnd; i++) {
-        const cell = me.createCell(index, i);
         const column = me.columns[i];
 
-        !column.hidden && rowEl.appendChild(cell);
+        if(column.hidden) continue;
+
+        const cell = me.createCell(index, i);
+        rowEl.appendChild(cell);
       }
+
+      me.renderPinnedRowCells(rowEl, index, 'right');
 
       me.bodyInnerContainerEl.appendChild(rowEl);
       me.renderedRowsIdMap.set(item.id, rowEl);
@@ -500,6 +508,8 @@
       rowEl.addEventListener('mouseenter', this.onRowMouseEnter.bind(this));
 
       if (rowGroupType === 'column') {
+        me.renderPinnedGroupRowCells(rowEl, index, item, 'left');
+
         let columnStart = me.scroller.columnViewStart,
           columnEnd = me.scroller.columnViewEnd;
 
@@ -511,6 +521,8 @@
             rowEl.appendChild(cell);
           }
         }
+
+        me.renderPinnedGroupRowCells(rowEl, index, item, 'right');
       } else if (rowGroupType === 'row') {
         const cell = me.createCellGroupTypeRow(index, item);
         rowEl.appendChild(cell);
@@ -556,6 +568,8 @@
       rowEl.setAttribute('row-index', index);
       rowEl.addEventListener('mouseenter', this.onRowMouseEnter.bind(this));
 
+      me.renderPinnedRowCells(rowEl, index, 'left');
+
       let columnStart = me.scroller.columnViewStart,
         columnEnd = me.scroller.columnViewEnd;
 
@@ -569,31 +583,20 @@
         rowEl.appendChild(cell);
       }
 
+      me.renderPinnedRowCells(rowEl, index, 'right');
+
       me.bodyInnerContainerEl.appendChild(rowEl);
       me.renderedRowsIdMap.set(item.id, rowEl);
     },
     updateCellPositions(columnIndex) {
       const me = this;
 
+      // Update Header Cells
       let columnStart = me.scroller.columnViewStart,
         columnEnd = me.scroller.columnViewEnd;
 
-      if (columnIndex !== undefined && columnStart < columnIndex) {
-        columnStart = columnIndex;
-      }
-
-      // Update Header Cells
       for (let i = columnStart; i <= columnEnd; i++) {
         const column = me.columns[i];
-
-        if(me.columnsLevel > 1){
-          const columnLevel2 = me.columns2[i];
-          const headerCellEl = columnLevel2.headerCellEl;
-          if(headerCellEl){
-            headerCellEl.style.left = columnLevel2.left + 'px';
-            headerCellEl.style.width = columnLevel2.width + 'px';
-          }
-        }
 
         if (column.hidden) continue;
 
@@ -602,17 +605,14 @@
         column.headerCellEl.style.left = column.left + 'px';
         column.headerCellEl.style.width = column.width + 'px';
 
-        if(column.parent){
-          const parent = column.parent;
-          parent.headerCellEl.style.left = parent.left + 'px';
-          parent.headerCellEl.style.width = parent.width + 'px';
-        }
-
         if (column.filterCellEl) {
           column.filterCellEl.style.left = column.left + 'px';
           column.filterCellEl.style.width = column.width + 'px';
         }
       }
+
+      me.updatePinnedHeaderPositions();
+      me.syncNestedColumnHeaders();
 
       // Update Body Cells
       me.renderedRowsIdMap.forEach(rowEl => {
@@ -638,6 +638,7 @@
           });
         }
       });
+      me.updatePinnedHeaderControls();
     },
     renderVisibleRows() {
       const me = this;
@@ -805,7 +806,7 @@
       const cellsGroupMap = {};
 
       if(from === undefined){
-        const columnsViewRange = me.scroller.columnsViewRange;
+        const columnsViewRange = me.getRenderedColumnIndexes();
 
         for(let i = 0, iL = columnsViewRange.length;i<iL;i++) {
           const columnIndex = columnsViewRange[i];
@@ -819,7 +820,7 @@
           });
 
           if(me.rowGroupType === 'column'){
-            const cells = me.bodyEl.querySelectorAll(`.${ROW_GROUP_CELL}[col-index="${i}"]`);
+            const cells = me.bodyEl.querySelectorAll(`.${ROW_GROUP_CELL}[col-id="${column.id}"]`);
 
             cells.forEach(cell => {
               if(Number(cell.getAttribute('col-index')) !== columnIndex){

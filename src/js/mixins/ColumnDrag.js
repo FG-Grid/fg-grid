@@ -18,68 +18,6 @@
    * @mixin GridMixinColumnDrag
    */
   const GridMixinColumnDrag = {
-    onColumnGroupDragMouseMove(event){
-      const me = this;
-
-      if(me.columnDragging){
-        const columnDragging = me.columnDragging;
-        const dragColumnCellEl = EL(columnDragging.dragColumnCellEl);
-        const {
-          pageX,
-          pageY
-        } = event;
-
-        dragColumnCellEl.prop('left', (pageX - OFFSET_DRAG_CELL) + 'px');
-        dragColumnCellEl.prop('top', (pageY - OFFSET_DRAG_CELL) + 'px');
-
-        if(!me.debouceColumnDraggingFn){
-          me.debouceColumnDraggingFn = Fancy.debounce(me.onColumnGroupDragging, 50);
-        }
-        me.debouceColumnDraggingFn(event);
-      } else {
-        me.isEditing && me.hideActiveEditor();
-
-        const deltaX = Math.abs(event.pageX - me.columnDragDownX);
-        const deltaY = Math.abs(event.pageY - me.columnDragDownY);
-
-        if(deltaX > me.deltaStartColumnDrag || deltaY > me.deltaStartColumnDrag){
-          const column = me.columnDragMouseDownColumn;
-
-          me.columnDragging = {
-            column,
-            dragColumnCellEl: me.createDragColumnCellEl(column)
-          };
-
-          me.gridEl.classList.add(COLUMN_DRAGGING);
-        }
-      }
-    },
-    onColumnGroupDragging(event){
-      const me = this;
-
-      if(me.animatingColumnsPosition || me.activeRowGroupBarItemEl) return;
-
-      const cursorInColumnIndex = me.isCursorInAnotherColumnForColumnGroup(event);
-
-      if(cursorInColumnIndex !== undefined && me.columnDragMouseDownColumnIndex !== cursorInColumnIndex){
-        if(me.columns[cursorInColumnIndex]?.type === 'order') return;
-        const columnDragMouseDownColumnIndex = me.columnDragMouseDownColumnIndex;
-
-        me.columnDragMouseDownColumn.children.forEach((groupColumn, i) => {
-          if(cursorInColumnIndex < columnDragMouseDownColumnIndex){
-            me.moveColumn(columnDragMouseDownColumnIndex + i, cursorInColumnIndex + i);
-          } else {
-            me.moveColumn(columnDragMouseDownColumnIndex, cursorInColumnIndex);
-          }
-        });
-
-        if(cursorInColumnIndex < columnDragMouseDownColumnIndex){
-          me.columnDragMouseDownColumnIndex = cursorInColumnIndex;
-        } else {
-          me.columnDragMouseDownColumnIndex = me.columnsIdIndexMap.get(me.columnDragMouseDownColumn.id);
-        }
-      }
-    },
     onColumnDragMouseMove(event){
       const me = this;
 
@@ -95,6 +33,7 @@
         dragColumnCellEl.prop('top', (pageY - OFFSET_DRAG_CELL) + 'px');
 
         if(me.rowGroupBar && me.isCursorInRowGroupBar(event, columnDragging.rowGroupBarElRect)){
+          me.clearColumnPinDropPreview();
           if(!columnDragging.inBar){
             columnDragging.inBar = true;
             let isColumnPresentedInRowGroupBar = false;
@@ -140,6 +79,7 @@
             dragColumnCellEl.removeCls(FAKE_COLUMN_CELL_DRAGGING_ALLOW, FAKE_COLUMN_CELL_DRAGGING_DENY);
           }
         } else {
+          me.updateColumnPinDropPreview(event);
           if(!me.debouceColumnDraggingFn){
             me.debouceColumnDraggingFn = Fancy.debounce(me.onColumnDragging, 50);
           }
@@ -168,7 +108,7 @@
       }
     },
     createDragColumnCellEl(column){
-      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme]);
+      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme], {zIndex: '101003', pointerEvents: 'none'});
 
       const textEl = span();
       textEl.innerHTML = column.title;
@@ -203,43 +143,106 @@
       if(pageX < barItemsRect[0].x) return 0;
       if(pageX > barItemsRect[barItemsRect.length - 1].rightX) return barItemsRect.length - 1;
     },
-    isCursorInAnotherColumnForColumnGroup({ pageX }){
+    isCursorInAnotherColumn({ pageX, clientX }){
       const me = this;
       const headerRect = me.headerEl.getBoundingClientRect();
       const columnsViewRange = me.scroller.columnsViewRange;
 
-      pageX -= headerRect.x;
-      pageX += me.scroller.scrollLeft;
-
-      for(let i = 0, iL = columnsViewRange.length;i<iL;i++){
-        const columnIndex = columnsViewRange[i];
-        const column = me.columns[columnIndex];
-
-        if(column.parent && column.parent.columnGroup.id && me.columnDragMouseDownColumn.columnGroup.id){}
-        else if(pageX >= column.left && pageX <= column.left + column.width){
-          return columnIndex;
+      const source = me.columnDragMouseDownColumn;
+      if(me.pinningActive){
+        if(!source?.pinned && (clientX < headerRect.left + me.pinnedLeftWidth || clientX >= headerRect.left + me.bodyInnerEl.clientWidth - me.pinnedRightWidth)) return;
+        const range = source?.pinned ? me.getPinnedColumnRange(source.pinned) : columnsViewRange;
+        for(const i of range){
+          const c = me.columns[i];
+          if((c.pinned || null) !== (source?.pinned || null)) continue;
+          const rect = c.headerCellEl?.getBoundingClientRect();
+          if(rect && clientX >= rect.left && clientX < rect.right) return i;
         }
+        return;
       }
-    },
-    isCursorInAnotherColumn({ pageX }){
-      const me = this;
-      const headerRect = me.headerEl.getBoundingClientRect();
-      const columnsViewRange = me.scroller.columnsViewRange;
-
       pageX -= headerRect.x;
       pageX += me.scroller.scrollLeft;
-
       for(let i = 0, iL = columnsViewRange.length;i<iL;i++){
         const columnIndex = columnsViewRange[i];
         const column = me.columns[columnIndex];
-
         if(pageX >= column.left && pageX <= column.left + column.width) return columnIndex;
       }
+    },
+    getColumnPinDropTarget(event) {
+      const me = this, source = me.columnDragMouseDownColumn;
+      if(!source || source.type === 'order' || source.draggable === false) return;
+      if(me.columnDragging?.inBar) return;
+      const rect = me.headerEl.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      // Only pin when released within the header, not when dragging out of the grid.
+      if(event.clientY < rect.top || event.clientY > rect.bottom || x < 0 || x >= rect.width) return;
+      const g = me.getPinnedGeometry();
+      const left = g.leftWidth || 24;
+      const right = g.rightWidth || 24;
+      const rightStart = g.viewport - right;
+      let side = x < left ? 'left' : x >= rightStart ? 'right' : null;
+      const previous = source.pinned || null;
+      if(side === previous) return;
+
+      // Leave at least a usable center; never silently disable active pinning
+      // because of a drag that overfills the pinned areas.
+      if(side) {
+        const pins = me.columns.filter(c => !c.hidden && c !== source && c.pinned);
+        const pinnedWidth = pins.reduce((n,c)=>n+c.width,0) + source.width;
+        const gutter = me.scroller.isVerticalVisible() ? me.scroller.scrollBarWidth : 0;
+        if(pinnedWidth + gutter + 48 > g.viewport) return;
+      }
+
+      let target, after = false;
+      for(const i of me.getRenderedColumnIndexes()) {
+        const c = me.columns[i];
+        if(c === source || c.hidden || (c.pinned || null) !== side) continue;
+        const cell = c.headerCellEl;
+        const r = cell?.getBoundingClientRect();
+        if(r && event.clientX >= r.left && event.clientX < r.right) {
+          target = c;
+          after = event.clientX >= (r.left + r.right) / 2;
+          break;
+        }
+      }
+      const start = side === 'left' ? 0 : side === 'right' ? rightStart : g.leftWidth;
+      const end = side === 'left' ? left : side === 'right' ? g.viewport : g.viewport - g.rightWidth;
+      return { side, target, after, start, end };
+    },
+    updateColumnPinDropPreview(event) {
+      const target = this.getColumnPinDropTarget(event);
+      if(!target) return this.clearColumnPinDropPreview();
+      let el = this.$pinDropPreview;
+      if(!el) {
+        el = div('fg-column-pin-drop-preview', {
+          position: 'absolute', pointerEvents: 'none',
+          backgroundColor: 'rgba(80, 125, 185, 0.12)',
+          boxShadow: 'inset 0 0 0 1px rgba(80, 125, 185, 0.85)',
+          zIndex: '101002'
+        });
+        el.setAttribute('aria-hidden', 'true');
+        this.gridEl.appendChild(el);
+        this.$pinDropPreview = el;
+      }
+      el.style.left = this.headerEl.offsetLeft + target.start + 'px';
+      el.style.top = this.headerEl.offsetTop + 'px';
+      el.style.height = this.headerEl.clientHeight + 'px';
+      el.style.width = Math.max(0, target.end - target.start) + 'px';
+    },
+    clearColumnPinDropPreview() {
+      this.$pinDropPreview?.remove();
+      delete this.$pinDropPreview;
+    },
+    finishColumnPinDrag(event) {
+      const target = this.columnDragging && this.getColumnPinDropTarget(event);
+      this.clearColumnPinDropPreview();
+      if(!target) return;
+      this.moveColumnToPinRegion(this.columnDragMouseDownColumn, target.side, target.target, target.after);
     },
     onColumnDragging(event){
       const me = this;
 
-      if(me.animatingColumnsPosition || me.columnDragging?.inBar) return;
+      if(!me.columnDragMouseDownColumn || !me.columnDragging || me.animatingColumnsPosition || me.columnDragging.inBar || me.getColumnPinDropTarget(event)) return;
 
       const cursorInColumnIndex = me.isCursorInAnotherColumn(event);
 
@@ -252,6 +255,15 @@
     },
     moveColumn(columnIndex, toIndex){
       const me = this;
+      if(me.nestedColumnHeaders || me.columns.some(column => column.pinned)){
+        const column = me.columns[columnIndex], target = me.columns[toIndex];
+        if(!column || !target || (column.pinned || null) !== (target.pinned || null)) return;
+        const ordered = me.columns.slice();
+        ordered.splice(columnIndex, 1);
+        ordered.splice(toIndex, 0, column);
+        me.applyPinnedColumnOrder(ordered);
+        return;
+      }
 
       me.animatingColumnsPosition = true;
       me.gridEl.classList.add(ANIMATE_CELLS_POSITION);
@@ -290,13 +302,6 @@
 
       me.columns.splice(toIndex, 0, column);
       let oldOrders = [];
-
-      if(me.columnsLevel > 1){
-        const columnLevel2 = me.columns2.splice(columnIndex, 1)[0];
-        me.columns2.splice(toIndex, 0, columnLevel2);
-
-        me.updateColumnGroupLevel2();
-      }
 
       me.reSetVisibleHeaderColumnsIndex();
       if(columnIndex<toIndex){

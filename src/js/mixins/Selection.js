@@ -94,7 +94,7 @@
     updateHeaderCheckboxesSelection(){
       const me = this;
 
-      me.scroller.columnsViewRange.forEach(columnIndex => {
+      me.getRenderedColumnIndexes().forEach(columnIndex => {
         const column = me.columns[columnIndex];
         column.headerCheckboxSelection && me.updateHeaderCheckboxSelection(column);
       });
@@ -377,12 +377,12 @@
         const delta = prevRowIndex - newRowIndex;
         scroller.deltaChange(delta * rowRect.height);
       }
-      else if(rect.width + scroller.scrollLeft < column.left + column.width){
-        const delta = (column.left + column.width) - (rect.width + scroller.scrollLeft);
-        scroller.horizontalDeltaChange(-delta - scroller.scrollBarWidth - 2);
+      else if(!(me.pinningActive && column.pinned) && rect.width - (me.pinnedRightWidth || 0) - (me.pinnedScrollGutter || 0) + scroller.scrollLeft < column.left + column.width){
+        const delta = (column.left + column.width) - (rect.width - (me.pinnedRightWidth || 0) - (me.pinnedScrollGutter || 0) + scroller.scrollLeft);
+        scroller.horizontalDeltaChange(-delta - (me.pinningActive ? 0 : scroller.scrollBarWidth) - 2);
       }
-      else if(scroller.scrollLeft > column.left){
-        const delta = scroller.scrollLeft - column.left;
+      else if(!(me.pinningActive && column.pinned) && scroller.scrollLeft + (me.pinnedLeftWidth || 0) > column.left){
+        const delta = scroller.scrollLeft + (me.pinnedLeftWidth || 0) - column.left;
         scroller.horizontalDeltaChange(delta + 2);
       }
     },
@@ -404,12 +404,12 @@
         const delta = me.rowHeight;
         scroller.deltaChange(delta);
       }
-      else if(rect.width + scroller.scrollLeft < column.left + column.width){
-        const delta = (column.left + column.width) - (rect.width + scroller.scrollLeft);
-        scroller.horizontalDeltaChange(-delta - scroller.scrollBarWidth - 2);
+      else if(!(me.pinningActive && column.pinned) && rect.width - (me.pinnedRightWidth || 0) - (me.pinnedScrollGutter || 0) + scroller.scrollLeft < column.left + column.width){
+        const delta = (column.left + column.width) - (rect.width - (me.pinnedRightWidth || 0) - (me.pinnedScrollGutter || 0) + scroller.scrollLeft);
+        scroller.horizontalDeltaChange(-delta - (me.pinningActive ? 0 : scroller.scrollBarWidth) - 2);
       }
-      else if(scroller.scrollLeft > column.left){
-        const delta = scroller.scrollLeft - column.left;
+      else if(!(me.pinningActive && column.pinned) && scroller.scrollLeft + (me.pinnedLeftWidth || 0) > column.left){
+        const delta = scroller.scrollLeft + (me.pinnedLeftWidth || 0) - column.left;
         scroller.horizontalDeltaChange(delta + 2);
       }
     },
@@ -519,7 +519,7 @@
     updateHeaderCheckboxSelection(column){
       const me = this;
       if(!column){
-        me.scroller.columnsViewRange.forEach(columnIndex => {
+        me.getRenderedColumnIndexes().forEach(columnIndex => {
           const column = me.columns[columnIndex];
 
           column.headerCheckboxSelection && me.updateHeaderCheckboxSelection(column);
@@ -602,19 +602,14 @@
         }
       });
 
-      const {
-        rows,
-        columns
-      } = me.selectionCellsRange;
+      const { rows, columns } = me.selectionCellsRange;
+      const firstRow = Math.max(rows[0], me.scroller.startRow);
+      const lastRow = Math.min(rows[1], me.scroller.endRow);
 
-      if(rows[0] < me.scroller.startRow) (rows[0] = me.scroller.startRow);
-      if(rows[1] > me.scroller.endRow) (rows[1] = me.scroller.endRow);
+      const columnIndexes = me.getRenderedColumnIndexes().filter(index => index >= columns[0] && index <= columns[1]);
 
-      if(columns[0] < me.scroller.columnViewStart) (columns[0] = me.scroller.columnViewStart);
-      if(columns[1] > me.scroller.columnViewEnd) (columns[1] = me.scroller.columnViewEnd);
-
-      for(let i = rows[0];i<=rows[1];i++){
-        for(let j = columns[0];j<=columns[1];j++){
+      for(let i = firstRow;i<=lastRow;i++){
+        for(const j of columnIndexes){
           const cell = me.bodyEl.querySelector(`div.${ROW}[row-index="${i}"] div.${CELL}[col-index="${j}"]`);
 
           if (cell && !cell.classList.contains(CELL_SELECTED)) cell.classList.add(CELL_SELECTED);
@@ -781,7 +776,7 @@
 
             me.store.setById(item.id,column.index, value);
 
-            if(!rowEl || !column) return;
+            if(!rowEl || !me.isColumnIndexInViewRange(columnIndex)) return;
 
             let cell = rowEl.querySelector(`[col-index="${columnIndex}"]`);
 
@@ -853,6 +848,7 @@
 
         for(let j = columns[0];j<=columns[1];j++){
           const column = me.columns[j];
+          if(!column || column.hidden || !column.editable) continue;
           const columnIndex = j;
 
           const value = getCellSetterValue({
@@ -865,7 +861,7 @@
 
           store.setById(item.id ,column.index, value);
 
-          if(!rowEl || !column) return;
+          if(!rowEl || !me.isColumnIndexInViewRange(columnIndex)) continue;
 
           let cell = rowEl.querySelector(`[col-index="${columnIndex}"]`);
 

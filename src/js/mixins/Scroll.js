@@ -22,7 +22,6 @@
       } else {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(delta);
-        me.bodyInnerEl.scrollLeft = me.scroller.scrollLeft;
       }
 
       changed && event.preventDefault();
@@ -54,7 +53,6 @@
       } else if(event.deltaX) {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(event.deltaX);
-        me.bodyInnerEl.scrollLeft = me.scroller.scrollLeft;
       }
 
       changed && event.preventDefault?.();

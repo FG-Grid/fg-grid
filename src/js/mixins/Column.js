@@ -25,7 +25,6 @@
       me.reCalcColumnsPositions();
       me.updateWidth();
       me.updateCellPositions();
-      me.columnsLevel > 1 && column.parent && me.updateColumnGroupLevel2();
 
       if(animate){
         setTimeout(() => {
@@ -55,7 +54,6 @@
       me.reCalcColumnsPositions();
       me.updateWidth();
       me.updateCellPositions();
-      me.columnsLevel > 1 && column.parent && me.updateColumnGroupLevel2();
 
       if(animate && me.animatingColumnsPosition){
         setTimeout(() => {
@@ -79,27 +77,26 @@
     removeColumn(column){
       const me = this;
 
-      const {
-        columnIndex: hiddenColumnIndex
-      } = me.hideColumn(column, false);
+      const columnIndex = me.columnsIdIndexMap.get(column.id);
 
-      me.columns.splice(hiddenColumnIndex, 1);
+      if(columnIndex === undefined || me.columns[columnIndex] !== column) return;
+      if(!column.hidden && me.hideColumn(column, false) === false) return;
+
+      me.columns.splice(columnIndex, 1);
       me.clearColumFromLinks(column);
 
-      if(me.columnsLevel > 1){
-        me.columns2.splice(hiddenColumnIndex, 1);
+      if(column === me.$rowGroupColumn){
+        delete column.left;
+      } else {
+        me.columnIdsMap.delete(column.id);
       }
-
-      delete me.$rowGroupColumn.elSortOrder;
-      delete me.$rowGroupColumn.filterCellEl;
-      delete me.$rowGroupColumn.headerCellEl;
-      delete me.$rowGroupColumn.left;
 
       me.reSetColumnsIdIndexMap();
       me.scroller.generateNewRange(false);
       me.reSetVisibleHeaderColumnsIndex();
       me.reSetVisibleBodyColumnsIndex();
       me.reCalcColumnsPositions();
+      me.syncNestedColumnHeaders();
     },
     clearColumFromLinks(column){
       delete column.elFilter;
@@ -231,7 +228,12 @@
     setColumns(columns){
       const me = this;
 
+      if(me.nestedColumnHeaders || me.getColumnHeaderDepth(columns) > 1){
+        throw new Error('FG-Grid: Recreate the grid to change nested column header definitions.');
+      }
+
       columns = Fancy.deepClone(columns);
+      columns = me.orderPinnedColumns(columns);
 
       me.animatingColumnsPosition = true;
       me.gridEl.classList.add(ANIMATE_CELLS_POSITION);
@@ -261,12 +263,9 @@
     },
     renderMissedCells(){
       const me = this;
-      let columnStart = me.scroller.columnViewStart;
-      let columnEnd = me.scroller.columnViewEnd;
-
       const columnIndexes = [];
 
-      for(let i = columnStart; i <= columnEnd; i++){
+      for(const i of me.getRenderedColumnIndexes()){
         const column = me.columns[i];
 
         if (column.hidden) continue;
@@ -278,7 +277,7 @@
     },
     terminateNotExistedCells(){
       const me = this;
-      const cells = me.headerEl.querySelectorAll(`.${HEADER_CELL}`);
+      const cells = (me.nestedColumnHeaders ? me.headerInnerContainerEl : me.headerEl).querySelectorAll(`.${HEADER_CELL}`);
 
       cells.forEach(cell => {
         const columnId = cell.getAttribute('col-id');
@@ -312,6 +311,7 @@
       me.columns.forEach(column => {
         if(newColumnsIdMap.has(column.id)){
           const newColumn = newColumnsIdMap.get(column.id);
+          column.pinned = newColumn.pinned ?? null;
 
           if(typeof newColumn.width === 'number' && newColumn.width !== column.width){
             column.width = newColumn.width;
@@ -325,7 +325,7 @@
 
           if(column.filter && !newColumn.filter && column.filter){
             delete column.filter;
-            column.filterField.destroy();
+            column.filterField?.destroy();
             delete column.filterField;
           } else if(!column.filter && newColumn.filter) {
             column.filter = true;
@@ -435,69 +435,11 @@
         if(column[key] === undefined) (column[key] = defaults[key]);
       });
     },
-    updateColumnGroupLevel2(){
-      const me = this;
-
-      let i = 0;
-      let iL = me.columns2.length;
-      // TODO: optimization from to(i, iL)
-      // It can be from range
-      // Usual view range does not suit
-      for(;i<iL;i++) {
-        const columnLevel2 = me.columns2[i];
-        const prevColumn = me.columns2[i - 1];
-
-        if (columnLevel2.ignore) continue;
-
-        if(!prevColumn || prevColumn.ignore || (prevColumn.columnGroup && columnLevel2.columnGroup && prevColumn.columnGroup.id !== columnLevel2.columnGroup.id)){
-          delete columnLevel2.spanning;
-
-          let j = i;
-          let jL = iL;
-          const children = [];
-          for(;j<jL;j++){
-            const _columnLevel2 = me.columns2[j];
-
-            if(_columnLevel2.columnGroup && _columnLevel2.columnGroup.id === columnLevel2.columnGroup.id){
-              me.columns2[i].firstColumn = columnLevel2;
-              children.push(me.columns[j]);
-
-              if(children.length !== 1){
-                delete me.columns2[j].children;
-                if(me.columns2[j].headerCellEl){
-                  me.columns2[j].headerCellEl.style.display = 'none';
-                }
-              }
-            } else {
-              break;
-            }
-          }
-
-          columnLevel2.children = children;
-          const width = children.reduce((result, column) => {
-            if (column.hidden) return result;
-
-            return result + column.width;
-          }, 0);
-          columnLevel2.width = width;
-          if(width === 0 && columnLevel2.headerCellEl){
-            columnLevel2.headerCellEl.style.display = 'none';
-          } else if(!columnLevel2.hidden && columnLevel2.headerCellEl){
-            columnLevel2.headerCellEl.style.display = '';
-            columnLevel2.headerCellEl.style.width = width + 'px';
-          }
-        }
-      }
-    },
     reSetColumnsIdIndexMap() {
       const me = this;
 
       me.columnsIdIndexMap = new Map();
       me.columns.forEach((column, index) => {
-        me.columnsIdIndexMap.set(column.id, index);
-      });
-
-      me.columns2?.forEach((column, index) => {
         me.columnsIdIndexMap.set(column.id, index);
       });
     }

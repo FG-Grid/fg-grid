@@ -15,24 +15,32 @@
     renderVisibleFilterBarCells() {
       const me = this;
 
+      me.renderPinnedFilterBarCells('left');
+
       let columnStart = me.scroller.columnViewStart,
         columnEnd = me.scroller.columnViewEnd;
 
       for (let i = columnStart; i <= columnEnd; i++) {
-        const column = me.columns[i];
-        if (column.hidden) continue;
-
-        if(column.filterCellEl && column.filter && !column.filterField){
-          column.filterCellEl.remove();
-          delete column.filterCellEl;
-        } else if(column.filterCellEl){
-          continue;
-        }
-
-        const cell = me.createFilterBarCell(i);
-
-        me.filterBarInnerContainerEl.appendChild(cell);
+        me.renderFilterBarCellIfNeeded(i);
       }
+
+      me.renderPinnedFilterBarCells('right');
+    },
+    renderFilterBarCellIfNeeded(columnIndex){
+      const me = this;
+      const column = me.columns[columnIndex];
+
+      if(column.hidden) return;
+
+      if(column.filterCellEl && column.filter && !column.filterField){
+        column.filterCellEl.remove();
+        delete column.filterCellEl;
+      } else if(column.filterCellEl){
+        return;
+      }
+
+      const cell = me.createFilterBarCell(columnIndex);
+      me.filterBarInnerContainerEl.appendChild(cell);
     },
     renderFilterBar() {
       const me = this;
@@ -317,10 +325,7 @@
     updateFilterBarCells() {
       const me = this;
 
-      let columnStart = me.scroller.columnViewStart,
-        columnEnd = me.scroller.columnViewEnd;
-
-      for (let i = columnStart; i <= columnEnd; i++) {
+      for (const i of me.getRenderedColumnIndexes()) {
         const column = me.columns[i];
 
         if (column.hidden) continue;

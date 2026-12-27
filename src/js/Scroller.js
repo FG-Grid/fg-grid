@@ -79,7 +79,7 @@
       if (me.horizontalScrollContainerEl.scrollLeft !== scrollLeft) (changed = true);
 
       me.horizontalScrollContainerEl.scrollLeft = scrollLeft;
-      me.scrollLeft = me.horizontalScrollContainerEl.scrollLeft;
+      me.syncHorizontalScroll();
 
       return changed;
     }
@@ -218,18 +218,51 @@
       me.setHorizontalSize();
     }
     updateHorizontalScrollSize() {
-      const me = this,
-        horizontalScrollEl = me.horizontalScrollEl;
-
-      if (me.isDomInvisibleScrollbar) {
-        horizontalScrollEl.style.width = '100%';
-      } else {
-        if (me.isVerticalVisible()) {
-          horizontalScrollEl.style.width = `calc(100% - ${me.scrollBarWidth}px)`;
-        } else {
-          horizontalScrollEl.style.width = '100%';
-        }
+      const me = this, grid = me.grid;
+      const el = me.horizontalScrollEl;
+      if(!el) return;
+      const g = grid.getPinnedGeometry();
+      const v = me.verticalScrollEl;
+      if(v) {
+        v.style.position = g.enabled ? 'absolute' : '';
+        v.style.right = g.enabled ? g.rightWidth + 'px' : '';
+        v.style.top = g.enabled ? '0px' : '';
+        v.style.bottom = g.enabled ? '0px' : '';
+        v.style.width = g.enabled ? g.gutter + 'px' : '';
+        v.style.zIndex = g.enabled ? '101001' : '';
+        v.style.backgroundColor = g.enabled ? 'var(--grid-body-bg)' : '';
       }
+
+      // All three scrolling viewports need the same content width and max scroll.
+      // In pinned mode the right columns occupy the space AFTER the scrollbar.
+      const contentWidth = g.total + g.gutter;
+      grid.bodyInnerContainerEl.style.width = contentWidth + 'px';
+      const headerWidth = g.enabled ? contentWidth : g.total + me.scrollBarWidth;
+      grid.headerInnerEl.style.width = headerWidth + 'px';
+      if(grid.filterBar) grid.filterBarInnerEl.style.width = headerWidth + 'px';
+
+      const viewport = g.enabled ? g.viewport : grid.bodyInnerEl.clientWidth;
+      el.style.width = Math.max(0, g.enabled ? g.centerWidth : viewport) + 'px';
+      el.style.marginLeft = g.leftWidth ? g.leftWidth + 'px' : '';
+      el.style.position = g.enabled ? 'relative' : '';
+      el.style.right = g.enabled ? 'auto' : '';
+      me.horizontalScrollContainerEl.style.width = '100%';
+      me.horizontalScrollContainerEl.style.minWidth = '0';
+      me.horizontalScrollSizeEl.style.width = Math.max(0, g.total - g.leftWidth - g.rightWidth) + 'px';
+      grid.updatePinnedLayout(g);
+      me.syncHorizontalScroll();
+    }
+    syncHorizontalScroll() {
+      const me = this, grid = me.grid;
+      const scrollLeft = me.horizontalScrollContainerEl.scrollLeft;
+      const changed = me.scrollLeft !== scrollLeft;
+      me.scrollLeft = scrollLeft;
+      // Wheel, trackpad and native scrollbar share the exact same synchronous path.
+      grid.headerEl.scrollLeft = scrollLeft;
+      grid.bodyInnerEl.scrollLeft = scrollLeft;
+      if(grid.filterBar) grid.filterBarEl.scrollLeft = scrollLeft;
+      grid.updatePinnedScroll();
+      if(changed) grid.destroyHeaderCellMenuList();
     }
     ons() {
       const me = this;
@@ -261,13 +294,7 @@
       const me = this;
       const grid = me.grid;
 
-      me.scrollLeft = me.horizontalScrollContainerEl.scrollLeft;
-      grid.headerEl.scrollLeft = me.scrollLeft;
-      grid.bodyInnerEl.scrollLeft = me.scrollLeft;
-
-      if (grid.filterBar) {
-        grid.filterBarEl.scrollLeft = me.scrollLeft;
-      }
+      me.syncHorizontalScroll();
 
       cancelAnimationFrame(grid.horizontalScrollId);
 
@@ -278,11 +305,12 @@
     generateNewRange(doRender = true) {
       const me = this;
       const grid = me.grid;
+      const geometry = grid.getPinnedGeometry();
       const {
         columnStart: newColumnStart,
         columnEnd: newColumnEnd,
         range: newRange
-      } = me.getColumnsViewRange();
+      } = me.getColumnsViewRange(geometry);
 
       const newRangeSet = new Set(newRange);
       const rangeSet = new Set(me.columnsViewRange);
@@ -293,27 +321,44 @@
       if(doRender){
         newRange.forEach(newColumnIndex => {
           const column = grid.columns[newColumnIndex];
-          if (!column.hidden && !rangeSet.has(newColumnIndex)) columnsToAdd.push(newColumnIndex);
+          if (!column.hidden && !rangeSet.has(newColumnIndex) && !grid.isPinnedColumnIndex(newColumnIndex)){
+            columnsToAdd.push(newColumnIndex);
+          }
         });
 
         rangeSet.forEach(columnIndex => {
-          !newRangeSet.has(columnIndex) && columnsToRemove.push(columnIndex);
+          if(!newRangeSet.has(columnIndex) && !geometry.left.includes(columnIndex) &&
+            !geometry.right.includes(columnIndex)){
+            columnsToRemove.push(columnIndex);
+          }
         });
       }
+
+      // Pinned cells have a separate lifecycle from the virtual center.
+      const pinnedChanges = doRender ? grid.getPinnedColumnChanges(geometry, rangeSet, newRangeSet) : null;
 
       me.columnsViewRange = newRange;
       me.columnViewStart = newColumnStart;
       me.columnViewEnd = newColumnEnd;
+      grid.setPinnedColumnRanges(geometry);
 
       grid.addColumnCells(columnsToAdd);
       grid.removeColumnCells(columnsToRemove);
+      if(pinnedChanges){
+        grid.addColumnCells(pinnedChanges.columnsToAdd);
+        grid.removeColumnCells(pinnedChanges.columnsToRemove);
+      }
+      if(doRender) {
+        grid.syncNestedColumnHeaders();
+        grid.updatePinnedHeaderControls();
+      }
 
       return {
         columnsViewRange: me.columnsViewRange,
         columnViewStart: me.columnViewStart,
         columnViewEnd: me.columnViewEnd,
-        columnsToAdd,
-        columnsToRemove
+        columnsToAdd: pinnedChanges ? columnsToAdd.concat(pinnedChanges.columnsToAdd) : columnsToAdd,
+        columnsToRemove: pinnedChanges ? columnsToRemove.concat(pinnedChanges.columnsToRemove) : columnsToRemove
       };
     }
     setVerticalSize() {
@@ -340,10 +385,18 @@
       } else {
         me.verticalScrollEl.style.display = 'none';
       }
+      if(me.horizontalScrollEl) {
+        const previousGutter = grid.pinnedScrollGutter;
+        const wasPinned = grid.pinningActive;
+        me.setHorizontalSize();
+        if(previousGutter !== grid.pinnedScrollGutter || wasPinned !== grid.pinningActive) me.generateNewRange();
+      }
     }
     isHorizontalVisible() {
       const me = this;
-      const bodyWidth = me.grid.bodyEl.getBoundingClientRect().width;
+      const geometry = me.grid.getPinnedGeometry();
+      if(geometry.enabled) return geometry.total + geometry.gutter > geometry.viewport;
+      const bodyWidth = me.grid.bodyInnerEl?.clientWidth ?? me.grid.width;
       const visibleColumnsWidth = me.grid.columns.reduce((sum, column) => {
         if (column.hidden) return sum;
 
@@ -375,31 +428,65 @@
     }
     setHorizontalSize() {
       const me = this;
-      const columnsWidth = me.grid.getTotalColumnsWidth();
-
-      me.horizontalScrollSizeEl.style.width = `${columnsWidth}px`;
+      me.updateHorizontalScrollSize();
 
       if (!me.isHorizontalVisible()) {
         me.horizontalScrollEl.style.display = 'none';
       } else {
         me.horizontalScrollEl.style.display = '';
       }
+      me.grid.updatePinnedDividers();
     }
     calcViewRange() {
       const me = this;
+      const geometry = me.grid.getPinnedGeometry();
       const {
         columnStart,
         columnEnd,
         range
-      } = me.getColumnsViewRange();
+      } = me.getColumnsViewRange(geometry);
 
+      me.grid.setPinnedColumnRanges(geometry);
       me.columnViewStart = columnStart;
       me.columnViewEnd = columnEnd;
       me.columnsViewRange = range;
     }
-    getColumnsViewRange() {
+    getColumnsViewRange(geometry = this.grid.getPinnedGeometry()) {
       const me = this;
-      const gridWidth = me.grid.width;
+      const gridWidth = me.grid.bodyInnerEl?.clientWidth || me.grid.width;
+      if(geometry.enabled){
+        const start = me.scrollLeft + geometry.leftWidth;
+        const end = start + geometry.centerWidth + geometry.gutter;
+        const center = [];
+        let columnPastWidth = geometry.leftWidth;
+        let previousIndex;
+
+        const firstIndex = geometry.left.length ? geometry.left[geometry.left.length - 1] + 1 : 0;
+
+        for(let i = firstIndex, iL = me.grid.columns.length; i < iL; i++){
+          const column = me.grid.columns[i];
+
+          if(column.hidden || column.pinned) continue;
+
+          // Use one overscan column on each side, without scanning the full center.
+          if(columnPastWidth + column.width > start && columnPastWidth < end){
+            if(!center.length && previousIndex !== undefined) center.push(previousIndex);
+            center.push(i);
+          } else if(center.length && columnPastWidth >= end){
+            center.push(i);
+            break;
+          }
+
+          previousIndex = i;
+          columnPastWidth += column.width;
+        }
+
+        return {
+          columnStart: center[0],
+          columnEnd: center[center.length - 1],
+          range: center
+        };
+      }
 
       let columnStart;
       let columnEnd;
@@ -494,6 +581,7 @@
       grid.reCalcColumnsPositions();
       grid.updateWidth();
       grid.updateCellPositions();
+      me.generateNewRange();
 
       changedBufferedRows && grid.renderVisibleRows();
     }
@@ -501,6 +589,9 @@
       const me = this;
 
       if (!checkColumn) return false;
+
+      const columnIndex = me.grid.columnsIdIndexMap.get(checkColumn.id);
+      if(me.grid.isPinnedColumnIndex(columnIndex)) return true;
 
       for(let i = 0, iL = me.columnsViewRange.length;i<iL;i++){
         const columnIndex = me.columnsViewRange[i];

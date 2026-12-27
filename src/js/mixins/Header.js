@@ -11,7 +11,6 @@
     HEADER_CELL_TEXT,
     HEADER_FILTER_EL,
     HEADER_CELL_RESIZE,
-    HEADER_CELL_COLUMN_GROUP,
     HEADER_CELL_COLUMN_GROUP_CHILD,
     HEADER_CELL_SPAN_HEIGHT,
     HEADER_CELL_STICKY,
@@ -101,6 +100,8 @@
     renderVisibleHeaderCells() {
       const me = this;
 
+      me.renderPinnedHeaderCells('left');
+
       let columnStart = me.scroller.columnViewStart,
         columnEnd = me.scroller.columnViewEnd;
 
@@ -115,11 +116,9 @@
 
         me.headerInnerContainerEl.appendChild(cell);
 
-        if(me.columnsLevel > 1){
-          const cellGroup = me.createGroupHeaderCell(i, 1);
-          cellGroup && me.headerInnerGroup1ContainerEl.appendChild(cellGroup);
-        }
       }
+      me.renderPinnedHeaderCells('right');
+      me.syncNestedColumnHeaders();
     },
     appendHeaderCell(columnIndex) {
       const me = this;
@@ -128,21 +127,22 @@
 
       rowEl.appendChild(cell);
 
-      if(me.columnsLevel > 1){
-        const cellGroup = me.createGroupHeaderCell(columnIndex, 1);
-        cellGroup && me.headerInnerGroup1ContainerEl.appendChild(cellGroup);
-      }
     },
     createHeaderCell(columnIndex) {
       const me = this;
       const column = me.columns[columnIndex];
       const headerRowHeight = me.headerRowHeight;
-      const cellHeight = column.columnGroupSpanHeight ? headerRowHeight * 2 : headerRowHeight;
+      const depth = column.$headerPath?.length || 0;
+      const cellHeight = (me.columnsLevel - depth) * headerRowHeight;
       const cell = div(HEADER_CELL, {
         width: column.width + 'px',
         left: column.left + 'px',
         height: cellHeight + 'px'
       });
+      if(me.nestedColumnHeaders){
+        cell.style.top = depth * headerRowHeight + 'px';
+      }
+
       const value = column.title;
 
       if(column.headerCellEl){
@@ -177,8 +177,8 @@
       column.sticky && cell.classList.add(HEADER_CELL_STICKY);
       column.extraCls && cell.classList.add(column.extraCls);
 
-      column.parent && cell.classList.add(HEADER_CELL_COLUMN_GROUP_CHILD);
-      column.columnGroupSpanHeight && cell.classList.add(HEADER_CELL_SPAN_HEIGHT);
+      depth && cell.classList.add(HEADER_CELL_COLUMN_GROUP_CHILD);
+      if(!depth && me.columnsLevel > 1) cell.classList.add(HEADER_CELL_SPAN_HEIGHT);
 
       cell.setAttribute('col-index', columnIndex);
       cell.setAttribute('col-id', column.id);
@@ -288,124 +288,6 @@
 
       return cell;
     },
-    createGroupHeaderCell(columnIndex, level) {
-      const me = this;
-      let column;
-
-      if(level === 1){
-        column = me['columns' + (level + 1)][columnIndex];
-      }
-
-      if(column.ignore){
-        return false;
-      }
-
-      if(column.headerCellEl){
-        return false;
-      }
-
-      const cell = div([HEADER_CELL, HEADER_CELL_COLUMN_GROUP], {
-        width: column.width + 'px',
-        left: column.left + 'px',
-        height: me.headerRowHeight + 'px',
-        display: column.spanning ? 'none': undefined
-      });
-      const value = column.title;
-
-      column.resizable === false && cell.classList.add(HEADER_CELL_NOT_RESIZABLE);
-      column.sticky && cell.classList.add(HEADER_CELL_STICKY);
-
-      cell.setAttribute('col-index', columnIndex);
-      cell.setAttribute('col-id', column.id);
-
-      const label = div(HEADER_CELL_LABEL);
-      const cellText = div(HEADER_CELL_TEXT);
-      cellText.innerHTML = value;
-
-      const cellResize = div(HEADER_CELL_RESIZE);
-      cellResize.addEventListener('mousedown', me.onResizeMouseDown.bind(this));
-
-      label.appendChild(cellText);
-
-      cell.appendChild(label);
-
-      column.resizable !== false && cell.appendChild(cellResize);
-
-      cell.addEventListener('mousedown', me.onCellGroupMouseDown.bind(this));
-
-      column.headerCellEl = cell;
-
-      return cell;
-    },
-    onCellGroupMouseDown(event){
-      const me = this;
-
-      const cell = event.target.classList.contains(HEADER_CELL)? event.target : event.target.closest(`.${HEADER_CELL}`);
-      const columnIndex = Number(cell.getAttribute('col-index'));
-      const column = me.columns2[columnIndex];
-
-      if(column.draggable === false){
-        return;
-      }
-
-      me.columnDragDownX = event.pageX;
-      me.columnDragDownY = event.pageY;
-      me.columnDragMouseDownColumn = column;
-      me.columnDragMouseDownColumnIndex = columnIndex;
-
-      if(column.children.length < column.columnGroup.children.length){
-        const childrenOutSideChildren = column.columnGroup.children.filter($column => {
-          return !column.children.some($$column => {
-            return $$column.id === $column.id;
-          });
-        });
-
-        childrenOutSideChildren.forEach($column => {
-          const toIndex = columnIndex + column.children.length;
-          me.moveColumn(me.columnsIdIndexMap.get($column.id), toIndex);
-        });
-      }
-
-      me.onColumnGroupDragMouseMoveFn = me.onColumnGroupDragMouseMove.bind(this);
-      document.addEventListener('mousemove', me.onColumnGroupDragMouseMoveFn);
-
-      document.addEventListener('mouseup', () => {
-        delete me.columnDragDownX;
-        delete me.columnDragDownY;
-        delete me.columnDragMouseDownColumn;
-        delete me.debouceColumnDraggingFn;
-
-        setTimeout(() => {
-          me.gridEl.classList.remove(COLUMN_DRAGGING);
-          me.columnDragging?.dragColumnCellEl.remove();
-          delete me.columnDragging;
-
-          if(me.$requiresReSetGroupColumn && me.rowGroupType === 'column'){
-            delete me.$requiresReSetGroupColumn;
-            if(me.rowGroupBarItemColumns.length === 1){
-              let indexToAddColumn = 0;
-              me.$rowGroupColumn.hidden = true;
-              if(me.columns[0].type === 'order'){
-                me.columns.splice(1, 0, me.$rowGroupColumn);
-                indexToAddColumn = 1;
-              } else {
-                me.columns.unshift(me.$rowGroupColumn);
-              }
-
-              setTimeout(() => {
-                me.scroller.generateNewRange(false);
-                me.reSetVisibleHeaderColumnsIndex();
-                me.showColumn(me.columns[indexToAddColumn]);
-              },1);
-            }
-          }
-        }, 1);
-
-        document.removeEventListener('mousemove', me.onColumnGroupDragMouseMoveFn);
-      }, {
-        once: true
-      });
-    },
     onCellMouseDown(event){
       const me = this;
       const isTargetHeaderCellMenu = event.target.closest(`.${HEADER_CELL_MENU}`);
@@ -430,7 +312,8 @@
       me.onColumnDragMouseMoveFn = me.onColumnDragMouseMove.bind(this);
       document.addEventListener('mousemove', me.onColumnDragMouseMoveFn);
 
-      document.addEventListener('mouseup', () => {
+      document.addEventListener('mouseup', (upEvent) => {
+        me.finishColumnPinDrag(upEvent);
         delete me.columnDragDownX;
         delete me.columnDragDownY;
         delete me.columnDragMouseDownColumn;
@@ -446,42 +329,31 @@
           if(me.$requiresReSetGroupColumn && me.rowGroupType === 'column'){
             delete me.$requiresReSetGroupColumn;
             if(me.rowGroupBarItemColumns.length === 1){
-              let indexToAddColumn = 0;
-              me.$rowGroupColumn.hidden = true;
-              if(me.columns[0].type === 'order'){
-                me.columns.splice(1, 0, me.$rowGroupColumn);
-                if(me.columnsLevel > 1){
-                  me.columns[1].columnGroupSpanHeight = true;
-                }
-                indexToAddColumn = 1;
+              if(me.columns.some(column => column.pinned)){
+                me.insertPinnedRowGroupColumn();
               } else {
-                me.columns.unshift(me.$rowGroupColumn);
-                if(me.columnsLevel > 1){
-                  me.columns[0].columnGroupSpanHeight = true;
+                let indexToAddColumn = 0;
+                me.$rowGroupColumn.hidden = true;
+                if(me.columns[0].type === 'order'){
+                  me.columns.splice(1, 0, me.$rowGroupColumn);
+                  indexToAddColumn = 1;
+                } else {
+                  me.columns.unshift(me.$rowGroupColumn);
                 }
+
+                setTimeout(() => {
+                  me.scroller.generateNewRange(false);
+                  me.reSetColumnsIdIndexMap();
+                  me.reSetVisibleHeaderColumnsIndex();
+
+                  //me.scroller.generateNewRange();
+                  //me.reCalcColumnsPositions();
+                  //me.updateWidth();
+                  //me.updateCellPositions();
+
+                  me.showColumn(me.columns[indexToAddColumn]);
+                },1);
               }
-
-              if(me.columnsLevel > 1){
-                me.columns2.unshift({
-                  ignore: true
-                });
-
-                me.generateColumnId(me.columns2[0]);
-                me.columns[0].columnGroupSpanHeight = true;
-              }
-
-              setTimeout(() => {
-                me.scroller.generateNewRange(false);
-                me.reSetColumnsIdIndexMap();
-                me.reSetVisibleHeaderColumnsIndex();
-
-                //me.scroller.generateNewRange();
-                //me.reCalcColumnsPositions();
-                //me.updateWidth();
-                //me.updateCellPositions();
-
-                me.showColumn(me.columns[indexToAddColumn]);
-              },1);
             }
           }
 
@@ -505,8 +377,19 @@
 
       me.isEditing && me.hideActiveEditor();
 
-      if(column.resizable === false){
+      const nestedChildren = cell.$nestedGroupChildren;
+      if(column.resizable === false && !nestedChildren){
         return;
+      }
+
+      if(nestedChildren){
+        me.resizeNestedGroup = nestedChildren.map(column => ({ column, width: column.width }));
+        nestedChildren.forEach(column => {
+          if(column.flex){
+            me.flexAmount -= column.flex;
+            delete column.flex;
+          }
+        });
       }
 
       if(column.flex){
@@ -517,12 +400,11 @@
       me.columnResizing = true;
 
       me.resizeDownX = event.pageX;
+      me.resizeFromLeft = me.pinningActive && column.pinned === 'right';
 
-      if(cell.classList.contains(HEADER_CELL_COLUMN_GROUP)){
-        me.resizeColumnGroup = me.columns2[columnIndex];
-        me.resizeColumnGroupChildrenWidths = me.resizeColumnGroup.children
-          .map(column => !column.hidden && column.width)
-          .filter(value => value !== false);
+      if(me.resizeFromLeft){
+        const geometry = me.getPinnedGeometry();
+        me.resizeMaxDelta = geometry.centerWidth - 48;
       }
 
       me.resizeDownColumnWidth = column.width;
@@ -549,8 +431,10 @@
       const me = this;
 
       me.columnResizing = false;
-      delete me.resizeColumnGroup;
+      delete me.resizeNestedGroup;
       delete me.resizeDownX;
+      delete me.resizeFromLeft;
+      delete me.resizeMaxDelta;
       delete me.resizeDownColumnWidth;
       delete me.resizeDownColumnIndex;
 
@@ -567,7 +451,11 @@
     },
     onResizeMouseMove(event) {
       const me = this;
-      const deltaX = event.pageX - me.resizeDownX;
+      let deltaX = event.pageX - me.resizeDownX;
+
+      if(me.resizeFromLeft){
+        deltaX = Math.min(-deltaX, me.resizeMaxDelta);
+      }
       const column = me.columns[me.resizeDownColumnIndex];
       const minColumnWidth = column.minWidth || me.minColumnWidth;
 
@@ -596,33 +484,16 @@
         }
       }
 
-      if (me.resizeColumnGroup) {
-        const children = me.resizeColumnGroup.children.filter(column => column.hidden !== true);
-        const resizeColumnGroupChildrenWidths = me.resizeColumnGroupChildrenWidths;
-        children.forEach((column, i) => {
-          column.width = resizeColumnGroupChildrenWidths[i] + deltaX/children.length;
+      if(me.resizeNestedGroup){
+        const share = deltaX / me.resizeNestedGroup.length;
+        me.resizeNestedGroup.forEach(({column, width}) => {
+          column.width = Math.max(column.minWidth || me.minColumnWidth,
+            Math.min(column.maxWidth ?? Infinity, width + share));
         });
+        if(me.flexAmount) me.calcFlexColumns();
+        resizeDownColumnIndex = undefined;
       } else {
         column.width = newWidth;
-      }
-
-      if(column.parent){
-        column.parent.firstColumn.width = column.parent.firstColumn.children.reduce((value, column, i) => {
-          const groupLevel2Column = me.columns2[i];
-          if(groupLevel2Column.spanning){
-            groupLevel2Column.width = column.width;
-            groupLevel2Column.left = column.left;
-            groupLevel2Column.headerCellEl.style.left = column.left + 'px';
-            groupLevel2Column.headerCellEl.style.width = column.width + 'px';
-          }
-
-          if(column.hidden){
-            return value;
-          }
-
-          return value + column.width;
-        }, 0);
-        column.parent.firstColumn.headerCellEl.style.width = column.parent.firstColumn.width + 'px';
       }
 
       requestAnimationFrame(() => {
@@ -634,10 +505,7 @@
     updateHeaderCells() {
       const me = this;
 
-      let columnStart = me.scroller.columnViewStart,
-        columnEnd = me.scroller.columnViewEnd;
-
-      for (let i = columnStart; i <= columnEnd; i++) {
+      for (const i of me.getRenderedColumnIndexes()) {
         const column = me.columns[i];
 
         if(column.hidden){
@@ -676,13 +544,11 @@
     },
     showHeaderCellMenuList(event, column) {
       const me = this;
-      const elMenuRect = column.elMenu.getBoundingClientRect();
-      const top = elMenuRect.top + window.scrollY - 1 + elMenuRect.height;
-      const left = elMenuRect.left + window.scrollX;
-
+      const anchor = column.elMenu;
+      if(!anchor?.isConnected) return;
       const el = div([COLUMNS_MENU, 'fg-theme-' + me.theme], {
-        top: `${top}px`,
-        left: `${left}px`
+        position: 'fixed', zIndex: '1000100', top: '0px', left: '0px',
+        maxWidth: 'calc(100vw - 8px)'
       });
 
       el.innerHTML = me.columns.map((column, index) => {
@@ -690,10 +556,13 @@
           return '';
         }
 
+        const path = column.$headerPath || [];
+        const groupTitle = path.map(group => group.title).filter(Boolean).join(' / ');
+
         return [
           `<div col-index="${index}" class="${COLUMNS_MENU_ITEM}">`,
             `<input type="checkbox" ${column.hidden ? '' : 'checked'}>`,
-            column.parent ? `<div class="${COLUMNS_MENU_ITEM_GROUP_TEXT}">${column.parent.title}</div>`: '',
+            groupTitle ? `<div class="${COLUMNS_MENU_ITEM_GROUP_TEXT}">${groupTitle}</div>`: '',
             `<div class="${COLUMNS_MENU_ITEM_TEXT}">${column.title}</div>`,
           '</div>'
         ].join('');
@@ -701,10 +570,15 @@
 
       column.elMenuList = el;
       document.body.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '1';
-        me.activeElMenuList = el;
-      }, 0);
+      me.activeElMenuList = el;
+      me.activeMenuColumn = column;
+      const rect = anchor.getBoundingClientRect();
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const left = Math.max(4, Math.min(rect.left, window.innerWidth - w - 4));
+      const top = rect.bottom + h <= window.innerHeight - 4 ? rect.bottom : Math.max(4, rect.top - h);
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      requestAnimationFrame(() => { if(el.isConnected) el.style.opacity = '1'; });
 
       el.addEventListener('click', me.onClickHeaderMenuItem.bind(this));
 
@@ -759,37 +633,21 @@
     },
     destroyHeaderCellMenuList(column) {
       const me = this;
-
-      document.removeEventListener('mousedown', me.onDocClickForHeaderCellMenuFn);
-
-      if(column) {
-        column.elMenuList?.remove();
-        delete column.elMenuList;
-      }
-      else if(me.activeElMenuList){
-        me.scroller.columnsViewRange.forEach(columnIndex => {
-          const column = me.columns[columnIndex];
-          if(column.elMenuList){
-            column.elMenuList.remove();
-            delete column.elMenuList;
-          }
-        });
-      }
+      if(me.onDocClickForHeaderCellMenuFn) document.removeEventListener('mousedown', me.onDocClickForHeaderCellMenuFn);
+      const owner = column || me.activeMenuColumn;
+      owner?.elMenuList?.remove();
+      if(owner) delete owner.elMenuList;
+      me.activeElMenuList?.remove();
       delete me.activeElMenuList;
+      delete me.activeMenuColumn;
+      delete me.onDocClickForHeaderCellMenuFn;
     },
     isColumnIndexInViewRange(columnIndex){
-      const me = this;
-      const columnsViewRange = me.scroller.columnsViewRange;
-
-      if(columnsViewRange.length < 2){
-        return true;
-      }
-
-      return columnsViewRange[0] <= columnIndex && columnIndex <= columnsViewRange.at(-1);
+      return this.isPinnedColumnIndex(columnIndex) || this.scroller.columnsViewRange.includes(columnIndex);
     },
     reSetVisibleHeaderColumnsIndex(){
       const me = this;
-      const columnsViewRange = me.scroller.columnsViewRange;
+      const columnsViewRange = me.getRenderedColumnIndexes();
 
       for(let i = 0, iL = columnsViewRange.length;i<iL;i++){
         const columnIndex = columnsViewRange[i];
@@ -803,15 +661,6 @@
           headerCellEl.setAttribute('col-index', columnIndex);
         }
 
-        if(me.columnsLevel > 1){
-          const columnGroup = me.columns2[columnIndex];
-          const headerCellEl = columnGroup?.headerCellEl;
-
-          if(headerCellEl && Number(headerCellEl.getAttribute('col-index')) !== columnIndex){
-            headerCellEl.setAttribute('col-index', columnIndex);
-          }
-        }
-
         if(filterCellEl && Number(filterCellEl.getAttribute('col-index')) !== columnIndex){
           filterCellEl.setAttribute('col-index', columnIndex);
         }
@@ -819,87 +668,14 @@
     },
     prepareGroupHeaderColumns(config){
       const me = this;
-      let levels = [];
+      const depth = me.getColumnHeaderDepth(config.columns);
 
-      me.columnsGroups = {};
-
-      const goThroughColumns = (columns, level, index = 0) => {
-        let hasChildren = columns.some(column => column.children !== undefined);
-
-        columns.forEach(column => {
-          levels[level] = levels[level] || [];
-
-          if(column.children){
-            me.generateColumnId(column);
-            me.columnsGroups[column.id] = column;
-
-            let iL = index + column.children.length;
-            goThroughColumns(column.children, level + 1, index, column);
-            let spanned = false;
-            let firstColumn;
-            let i = 0;
-            for(;index<iL;index++,i++){
-              if(!spanned){
-                levels[level][index] = {
-                  columnGroup: column,
-                  ...column
-                };
-
-                levels[level][index].children = [...column.children];
-                delete levels[level][index].id;
-                firstColumn = levels[level][index];
-                // Link to self
-                levels[level][index].firstColumn = levels[level][index];
-              } else {
-                levels[level][index] = {
-                  firstColumn,
-                  spanning: true,
-                  columnGroup: column,
-                  ...column
-                };
-                delete levels[level][index].children;
-                delete levels[level][index].id;
-              }
-              levels[level][index].child = column.children[i];
-              spanned = true;
-            }
-          } else {
-            if(hasChildren){
-              levels[level + 1] = levels[level + 1] || [];
-              column.columnGroupSpanHeight = true;
-              levels[level + 1][index] = column;
-              levels[level][index] = {
-                ignore: true
-              };
-            } else {
-              if(level > 0) (column.parent = true);
-
-              levels[level][index] = column;
-            }
-
-            index++;
-          }
-        });
-      };
-
-      goThroughColumns(config.columns, 0);
-
-      levels = levels.reverse();
-      levels.forEach((columns, level) => {
-        if(level === 0){
-          config.columns = columns;
-        } else {
-          config[`columns${level + 1}`] = columns;
-        }
-
-        columns.forEach((column, columnIndex) => {
-          if(column.parent === true){
-            column.parent = levels[level + 1][columnIndex];
-          }
-        });
-      });
-
-      config.columnsLevel = levels.length;
+      if(depth > 1){
+        me.prepareNestedColumnHeaders(config);
+      } else {
+        config.columnsLevel = 1;
+        config.nestedColumnHeaders = false;
+      }
     }
   };
 
