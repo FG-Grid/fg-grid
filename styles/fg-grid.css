@@ -1484,3 +1484,19 @@
     white-space: nowrap;
   }
 }
+
+/* Arbitrarily deep column header groups use the same coordinate space as leaf headers. */
+.fg-nested-header-groups {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.fg-nested-header-groups > .fg-header-cell {
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.fg-nested-header-groups > .fg-header-cell > .fg-header-cell-resize {
+  right: 0;
+}

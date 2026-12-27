@@ -1,5 +1,5 @@
 const Fancy = {
-  version: '2.0.1',
+  version: '2.0.2',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
