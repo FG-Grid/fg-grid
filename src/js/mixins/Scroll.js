@@ -18,7 +18,7 @@
       if(Math.abs(event.deltaY) > Math.abs(event.deltaX)){
         // Vertical scroll
         changed = me.scroller.deltaChange(delta);
-        me.bodyInnerEl.scrollTop = me.scroller.scrollTop;
+        me.scroller.syncBodyScroll();
       } else {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(delta);
@@ -49,7 +49,7 @@
       if(Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         // Vertical scroll
         changed = me.scroller.deltaChange(event.deltaY);
-        me.bodyInnerEl.scrollTop = me.scroller.scrollTop;
+        me.scroller.syncBodyScroll();
       } else if(event.deltaX) {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(event.deltaX);

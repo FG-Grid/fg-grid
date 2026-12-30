@@ -366,7 +366,7 @@
       me.secondActiveCellRowId = itemId;
 
       const rect = me.bodyEl.getBoundingClientRect();
-      const rowTop = Fancy.getTranslateY(row);
+      const rowTop = scroller.scrollScale === 1 ? Fancy.getTranslateY(row) : Number(row.getAttribute('row-index')) * me.rowHeight;
       const rowRect = row.getBoundingClientRect();
 
       if(rect.height + scroller.scrollTop < rowTop + rowRect.height){
@@ -391,7 +391,7 @@
       const scroller = me.scroller;
       const row = cell.closest(`.${ROW}`);
       const rect = me.bodyEl.getBoundingClientRect();
-      const rowTop = Fancy.getTranslateY(row);
+      const rowTop = scroller.scrollScale === 1 ? Fancy.getTranslateY(row) : Number(row.getAttribute('row-index')) * me.rowHeight;
       const rowRect = row.getBoundingClientRect();
       const columnIndex = Number(cell.getAttribute('col-index'));
       const column = me.columns[columnIndex];

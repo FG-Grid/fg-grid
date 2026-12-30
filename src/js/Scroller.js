@@ -18,6 +18,10 @@
     scrollTop = 0;
     scrollLeft = 0;
     maxScrollTop = 0;
+    maxDomHeight = 16000000;
+    scrollScale = 1;
+    rowOrigin = 0;
+    nativeScrollTop = 0;
 
     topBufferRows = 10;
     bufferRows = 30;
@@ -46,7 +50,7 @@
 
       if(!me.isVerticalVisible()){
         me.scrollTop = 0;
-        me.verticalScrollContainerEl.scrollTop = 0;
+        me.updateScrollTop();
         return false;
       }
 
@@ -58,7 +62,10 @@
       if (me.scrollTop !== scrollTop) (changed = true);
 
       me.scrollTop = scrollTop;
-      me.verticalScrollContainerEl.scrollTop = scrollTop;
+      me.updateScrollTop();
+      if(me.scrollScale !== 1 && !me.grid.wheelScrolling){
+        me.onVerticalScroll();
+      }
 
       return changed;
     }
@@ -97,7 +104,7 @@
     calcMaxScrollTop() {
       const me = this;
 
-      me.maxScrollTop = me.grid.store.getDisplayedDataTotal() * me.grid.rowHeight - me.grid.bodyEl.getBoundingClientRect().height;
+      me.maxScrollTop = me.grid.store.getDisplayedDataTotal() * me.grid.rowHeight - me.grid.bodyInnerEl.clientHeight;
 
       if (me.maxScrollTop < 0) (me.maxScrollTop = 0);
     }
@@ -106,8 +113,31 @@
 
       if(me.scrollTop > me.maxScrollTop){
         me.scrollTop = me.maxScrollTop;
-        me.verticalScrollContainerEl.scrollTop = me.maxScrollTop;
       }
+
+      const el = me.verticalScrollContainerEl;
+      el.scrollTop = me.scrollScale === 1 ? me.scrollTop : Math.round(me.scrollTop / me.scrollScale);
+      me.nativeScrollTop = el.scrollTop;
+    }
+    rowPosition(position){
+      const me = this;
+
+      return me.scrollScale === 1 ? position : Math.max(-me.grid.rowHeight, Math.min(me.maxDomHeight - me.grid.rowHeight, position - me.rowOrigin));
+    }
+    syncBodyScroll(){
+      const me = this;
+      const grid = me.grid;
+      const page = me.maxDomHeight / 2;
+      const height = grid.store.getDisplayedDataTotal() * grid.rowHeight;
+      const origin = Math.min(Math.floor(me.scrollTop / page) * page, Math.max(0, height - me.maxDomHeight));
+
+      if(origin !== me.rowOrigin){
+        grid.activeEditor && grid.hideActiveEditor();
+        grid.terminateVisibleRows();
+        me.rowOrigin = origin;
+      }
+
+      grid.bodyInnerEl.scrollTop = me.scrollTop - me.rowOrigin;
     }
     getStartRow() {
       this.calcStartRow();
@@ -153,6 +183,7 @@
     render() {
       this.renderVerticalScroll();
       this.renderHorizontalScroll();
+      this.setVerticalSize();
 
       this.ons();
     }
@@ -273,9 +304,15 @@
     onVerticalScroll = () => {
       const me = this;
 
-      if(!me.grid.wheelScrolling){
-        me.scrollTop = me.verticalScrollContainerEl.scrollTop;
-        me.grid.bodyInnerEl.scrollTop = me.scrollTop;
+      const nativeScrollTop = me.verticalScrollContainerEl.scrollTop;
+
+      if(!me.grid.wheelScrolling || (me.scrollScale !== 1 && nativeScrollTop !== me.nativeScrollTop)){
+        if(me.scrollScale === 1 || nativeScrollTop !== me.nativeScrollTop){
+          me.scrollTop = me.scrollScale === 1 ? nativeScrollTop : Math.min(me.maxScrollTop, Math.round(nativeScrollTop * me.scrollScale));
+        }
+
+        me.nativeScrollTop = nativeScrollTop;
+        me.syncBodyScroll();
 
         cancelAnimationFrame(me.grid.animationRenderId);
 
@@ -378,7 +415,7 @@
         height = store.getDataTotal() * grid.rowHeight;
       }
 
-      me.verticalScrollSizeEl.style.height = height + 'px';
+      me.verticalScrollSizeEl.style.height = Math.min(height, me.maxDomHeight) + 'px';
 
       if (me.isVerticalVisible()) {
         me.verticalScrollEl.style.display = '';
@@ -401,6 +438,12 @@
           me.generateNewRange();
         }
       }
+      me.calcMaxScrollTop();
+      const el = me.verticalScrollContainerEl;
+      me.scrollScale = height > me.maxDomHeight ?
+        me.maxScrollTop / Math.max(1, el.scrollHeight - el.clientHeight) : 1;
+      me.updateScrollTop();
+      grid.updateVisibleHeight();
     }
     isHorizontalVisible() {
       const me = this;
@@ -576,7 +619,12 @@
         if(grid.resizeDownColumnIndex === undefined && grid.checkSize()){
           grid.calcFlexColumns();
           me.updateSize();
+          const scrollTop = me.scrollTop;
           me.setVerticalSize();
+          if(scrollTop !== me.scrollTop){
+            grid.renderVisibleRows();
+            grid.removeNotNeededRows();
+          }
         }
       });
 

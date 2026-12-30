@@ -68,6 +68,7 @@
     headerRowHeight = 32;
     rowHeight = 28;
     rowAnimation = true;
+    cloneData = true;
 
     minColumnWidth = 35;
 
@@ -257,8 +258,7 @@
       const bodyInnerEl = div(BODY_INNER);
       const bodyInnerContainerEl = div(BODY_INNER_CONTAINER,{
         width: me.getTotalColumnsWidth() + 'px',
-        height: me.store.rowGroups.length? (me.store.getDisplayedDataTotal() * me.rowHeight) + 'px':
-          (me.store.getDataTotal() * me.rowHeight) + 'px'
+        height: Math.min(me.store.getDisplayedDataTotal() * me.rowHeight, me.scroller.maxDomHeight) + 'px'
       });
       const editorsContainerEl = div(EDITORS_CONTAINER);
 
@@ -286,17 +286,8 @@
     }
     updateVisibleHeight(){
       const me = this;
-      const store = me.store;
-      const {
-        filters,
-        rowGroups
-      } = store;
-
-      if(filters.length || rowGroups.length){
-        me.bodyInnerContainerEl.style.height = (store.getDisplayedDataTotal() * me.rowHeight) + 'px';
-      } else {
-        me.bodyInnerContainerEl.style.height = (store.getDataTotal() * me.rowHeight) + 'px';
-      }
+      me.bodyInnerContainerEl.style.height = Math.min(me.store.getDisplayedDataTotal() * me.rowHeight, me.scroller.maxDomHeight) + 'px';
+      me.scroller.syncBodyScroll();
     }
     animatedRemoveDomRowById(id){
       const me = this;
@@ -486,7 +477,7 @@
       let data = [];
       switch (Fancy.typeOf(config.data)){
         case 'array':
-          data = structuredClone(config.data);
+          data = config.cloneData === false ? config.data : structuredClone(config.data);
           break;
         case 'object':
           break;
@@ -591,7 +582,7 @@
 
       store.$dontDropExpandedGroups = true;
 
-      store.setData(structuredClone(data));
+      store.setData(me.cloneData === false ? data : structuredClone(data));
       me.updateHeaderCheckboxSelection();
       me.reRender();
       delete store.$dontDropExpandedGroups;

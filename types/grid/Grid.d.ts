@@ -6,6 +6,7 @@ interface GridConfig<TData = any> {
   defaults?: Column<TData>;
   columns: Column<TData>[];
   data: TData[];
+  cloneData?: boolean;
   width?: number;
   height?: number;
   id?: string;
@@ -118,6 +119,7 @@ declare class Grid<TData = any> implements GridConfig<TData> {
 
   columns: Column<TData>[];
   data: TData[];
+  cloneData: boolean;
 }
 
 export {

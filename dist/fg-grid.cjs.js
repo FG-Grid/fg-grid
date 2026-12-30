@@ -1,5 +1,5 @@
 const Fancy$1 = {
-  version: '2.0.3',
+  version: '2.0.5',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -3105,6 +3105,10 @@ Fancy.copyText = (text) => {
     scrollTop = 0;
     scrollLeft = 0;
     maxScrollTop = 0;
+    maxDomHeight = 16000000;
+    scrollScale = 1;
+    rowOrigin = 0;
+    nativeScrollTop = 0;
 
     topBufferRows = 10;
     bufferRows = 30;
@@ -3133,7 +3137,7 @@ Fancy.copyText = (text) => {
 
       if(!me.isVerticalVisible()){
         me.scrollTop = 0;
-        me.verticalScrollContainerEl.scrollTop = 0;
+        me.updateScrollTop();
         return false;
       }
 
@@ -3145,7 +3149,10 @@ Fancy.copyText = (text) => {
       if (me.scrollTop !== scrollTop) (changed = true);
 
       me.scrollTop = scrollTop;
-      me.verticalScrollContainerEl.scrollTop = scrollTop;
+      me.updateScrollTop();
+      if(me.scrollScale !== 1 && !me.grid.wheelScrolling){
+        me.onVerticalScroll();
+      }
 
       return changed;
     }
@@ -3184,7 +3191,7 @@ Fancy.copyText = (text) => {
     calcMaxScrollTop() {
       const me = this;
 
-      me.maxScrollTop = me.grid.store.getDisplayedDataTotal() * me.grid.rowHeight - me.grid.bodyEl.getBoundingClientRect().height;
+      me.maxScrollTop = me.grid.store.getDisplayedDataTotal() * me.grid.rowHeight - me.grid.bodyInnerEl.clientHeight;
 
       if (me.maxScrollTop < 0) (me.maxScrollTop = 0);
     }
@@ -3193,8 +3200,31 @@ Fancy.copyText = (text) => {
 
       if(me.scrollTop > me.maxScrollTop){
         me.scrollTop = me.maxScrollTop;
-        me.verticalScrollContainerEl.scrollTop = me.maxScrollTop;
       }
+
+      const el = me.verticalScrollContainerEl;
+      el.scrollTop = me.scrollScale === 1 ? me.scrollTop : Math.round(me.scrollTop / me.scrollScale);
+      me.nativeScrollTop = el.scrollTop;
+    }
+    rowPosition(position){
+      const me = this;
+
+      return me.scrollScale === 1 ? position : Math.max(-me.grid.rowHeight, Math.min(me.maxDomHeight - me.grid.rowHeight, position - me.rowOrigin));
+    }
+    syncBodyScroll(){
+      const me = this;
+      const grid = me.grid;
+      const page = me.maxDomHeight / 2;
+      const height = grid.store.getDisplayedDataTotal() * grid.rowHeight;
+      const origin = Math.min(Math.floor(me.scrollTop / page) * page, Math.max(0, height - me.maxDomHeight));
+
+      if(origin !== me.rowOrigin){
+        grid.activeEditor && grid.hideActiveEditor();
+        grid.terminateVisibleRows();
+        me.rowOrigin = origin;
+      }
+
+      grid.bodyInnerEl.scrollTop = me.scrollTop - me.rowOrigin;
     }
     getStartRow() {
       this.calcStartRow();
@@ -3240,6 +3270,7 @@ Fancy.copyText = (text) => {
     render() {
       this.renderVerticalScroll();
       this.renderHorizontalScroll();
+      this.setVerticalSize();
 
       this.ons();
     }
@@ -3360,9 +3391,15 @@ Fancy.copyText = (text) => {
     onVerticalScroll = () => {
       const me = this;
 
-      if(!me.grid.wheelScrolling){
-        me.scrollTop = me.verticalScrollContainerEl.scrollTop;
-        me.grid.bodyInnerEl.scrollTop = me.scrollTop;
+      const nativeScrollTop = me.verticalScrollContainerEl.scrollTop;
+
+      if(!me.grid.wheelScrolling || (me.scrollScale !== 1 && nativeScrollTop !== me.nativeScrollTop)){
+        if(me.scrollScale === 1 || nativeScrollTop !== me.nativeScrollTop){
+          me.scrollTop = me.scrollScale === 1 ? nativeScrollTop : Math.min(me.maxScrollTop, Math.round(nativeScrollTop * me.scrollScale));
+        }
+
+        me.nativeScrollTop = nativeScrollTop;
+        me.syncBodyScroll();
 
         cancelAnimationFrame(me.grid.animationRenderId);
 
@@ -3465,7 +3502,7 @@ Fancy.copyText = (text) => {
         height = store.getDataTotal() * grid.rowHeight;
       }
 
-      me.verticalScrollSizeEl.style.height = height + 'px';
+      me.verticalScrollSizeEl.style.height = Math.min(height, me.maxDomHeight) + 'px';
 
       if (me.isVerticalVisible()) {
         me.verticalScrollEl.style.display = '';
@@ -3488,6 +3525,12 @@ Fancy.copyText = (text) => {
           me.generateNewRange();
         }
       }
+      me.calcMaxScrollTop();
+      const el = me.verticalScrollContainerEl;
+      me.scrollScale = height > me.maxDomHeight ?
+        me.maxScrollTop / Math.max(1, el.scrollHeight - el.clientHeight) : 1;
+      me.updateScrollTop();
+      grid.updateVisibleHeight();
     }
     isHorizontalVisible() {
       const me = this;
@@ -3663,7 +3706,12 @@ Fancy.copyText = (text) => {
         if(grid.resizeDownColumnIndex === undefined && grid.checkSize()){
           grid.calcFlexColumns();
           me.updateSize();
+          const scrollTop = me.scrollTop;
           me.setVerticalSize();
+          if(scrollTop !== me.scrollTop){
+            grid.renderVisibleRows();
+            grid.removeNotNeededRows();
+          }
         }
       });
 
@@ -3992,6 +4040,7 @@ Fancy.copyText = (text) => {
     headerRowHeight = 32;
     rowHeight = 28;
     rowAnimation = true;
+    cloneData = true;
 
     minColumnWidth = 35;
 
@@ -4181,8 +4230,7 @@ Fancy.copyText = (text) => {
       const bodyInnerEl = div(BODY_INNER);
       const bodyInnerContainerEl = div(BODY_INNER_CONTAINER,{
         width: me.getTotalColumnsWidth() + 'px',
-        height: me.store.rowGroups.length? (me.store.getDisplayedDataTotal() * me.rowHeight) + 'px':
-          (me.store.getDataTotal() * me.rowHeight) + 'px'
+        height: Math.min(me.store.getDisplayedDataTotal() * me.rowHeight, me.scroller.maxDomHeight) + 'px'
       });
       const editorsContainerEl = div(EDITORS_CONTAINER);
 
@@ -4210,17 +4258,8 @@ Fancy.copyText = (text) => {
     }
     updateVisibleHeight(){
       const me = this;
-      const store = me.store;
-      const {
-        filters,
-        rowGroups
-      } = store;
-
-      if(filters.length || rowGroups.length){
-        me.bodyInnerContainerEl.style.height = (store.getDisplayedDataTotal() * me.rowHeight) + 'px';
-      } else {
-        me.bodyInnerContainerEl.style.height = (store.getDataTotal() * me.rowHeight) + 'px';
-      }
+      me.bodyInnerContainerEl.style.height = Math.min(me.store.getDisplayedDataTotal() * me.rowHeight, me.scroller.maxDomHeight) + 'px';
+      me.scroller.syncBodyScroll();
     }
     animatedRemoveDomRowById(id){
       const me = this;
@@ -4410,7 +4449,7 @@ Fancy.copyText = (text) => {
       let data = [];
       switch (Fancy.typeOf(config.data)){
         case 'array':
-          data = structuredClone(config.data);
+          data = config.cloneData === false ? config.data : structuredClone(config.data);
           break;
       }
 
@@ -4513,7 +4552,7 @@ Fancy.copyText = (text) => {
 
       store.$dontDropExpandedGroups = true;
 
-      store.setData(structuredClone(data));
+      store.setData(me.cloneData === false ? data : structuredClone(data));
       me.updateHeaderCheckboxSelection();
       me.reRender();
       delete store.$dontDropExpandedGroups;
@@ -7273,7 +7312,7 @@ Fancy.copyText = (text) => {
       }
 
       const rowEl = div(ROW,{
-        transform: `translateY(${index * me.rowHeight}px)`,
+        transform: `translateY(${me.scroller.rowPosition(index * me.rowHeight)}px)`,
         ...style
       });
       const params = {
@@ -7377,7 +7416,7 @@ Fancy.copyText = (text) => {
       rowEl.classList.add(index % 2 === 1 ? ROW_ODD : ROW_EVEN);
       item.$selected && rowEl.classList.add(ROW_SELECTED);
 
-      rowEl.style.transform = `translateY(${index * me.rowHeight}px)`;
+      rowEl.style.transform = `translateY(${me.scroller.rowPosition(index * me.rowHeight)}px)`;
       rowEl.setAttribute('row-id', item.id);
       rowEl.setAttribute('row-index', index);
       rowEl.setAttribute('row-group', item.$rowGroupValue.replaceAll('-', '$').split('/').join('-'));
@@ -7419,6 +7458,11 @@ Fancy.copyText = (text) => {
       }
 
       const rowEl = div(ROW);
+
+      if (me.rowHeight !== 28) {
+        rowEl.style.height = `${me.rowHeight}px`;
+      }
+
       const prevIndex = me.store.prevIdRowIndexesMap.get(item.id);
       const index = item.rowIndex;
 
@@ -7427,7 +7471,7 @@ Fancy.copyText = (text) => {
       if (smoothPositionAnimate) {
         positionY = me.getSmoothPositionY(item, true);
       } else {
-        positionY = prevIndex * me.rowHeight;
+        positionY = me.scroller.rowPosition(prevIndex * me.rowHeight);
       }
 
       item.$selected && rowEl.classList.add(ROW_SELECTED);
@@ -7601,7 +7645,7 @@ Fancy.copyText = (text) => {
         positionY = me.scroller.scrollTop + me.height + bufferPosition;
       }
 
-      return positionY;
+      return me.scroller.rowPosition(positionY);
     },
     updateRowPosition(item) {
       const me = this;
@@ -7612,7 +7656,7 @@ Fancy.copyText = (text) => {
         return;
       }
 
-      rowEl.style.transform = `translateY(${item.rowIndex * me.rowHeight}px)`;
+      rowEl.style.transform = `translateY(${me.scroller.rowPosition(item.rowIndex * me.rowHeight)}px)`;
       rowEl.setAttribute('row-index', item.rowIndex);
     },
     removeNotNeededRows() {
@@ -7775,7 +7819,7 @@ Fancy.copyText = (text) => {
       if(Math.abs(event.deltaY) > Math.abs(event.deltaX)){
         // Vertical scroll
         changed = me.scroller.deltaChange(delta);
-        me.bodyInnerEl.scrollTop = me.scroller.scrollTop;
+        me.scroller.syncBodyScroll();
       } else {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(delta);
@@ -7806,7 +7850,7 @@ Fancy.copyText = (text) => {
       if(Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         // Vertical scroll
         changed = me.scroller.deltaChange(event.deltaY);
-        me.bodyInnerEl.scrollTop = me.scroller.scrollTop;
+        me.scroller.syncBodyScroll();
       } else if(event.deltaX) {
         // Horizontal scroll
         changed = me.scroller.horizontalDeltaChange(event.deltaX);
@@ -9315,7 +9359,7 @@ Fancy.copyText = (text) => {
       me.secondActiveCellRowId = itemId;
 
       const rect = me.bodyEl.getBoundingClientRect();
-      const rowTop = Fancy.getTranslateY(row);
+      const rowTop = scroller.scrollScale === 1 ? Fancy.getTranslateY(row) : Number(row.getAttribute('row-index')) * me.rowHeight;
       const rowRect = row.getBoundingClientRect();
 
       if(rect.height + scroller.scrollTop < rowTop + rowRect.height){
@@ -9340,7 +9384,7 @@ Fancy.copyText = (text) => {
       const scroller = me.scroller;
       const row = cell.closest(`.${ROW}`);
       const rect = me.bodyEl.getBoundingClientRect();
-      const rowTop = Fancy.getTranslateY(row);
+      const rowTop = scroller.scrollScale === 1 ? Fancy.getTranslateY(row) : Number(row.getAttribute('row-index')) * me.rowHeight;
       const rowRect = row.getBoundingClientRect();
       const columnIndex = Number(cell.getAttribute('col-index'));
       const column = me.columns[columnIndex];

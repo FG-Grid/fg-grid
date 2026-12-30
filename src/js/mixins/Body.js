@@ -407,7 +407,7 @@
       }
 
       const rowEl = div(ROW,{
-        transform: `translateY(${index * me.rowHeight}px)`,
+        transform: `translateY(${me.scroller.rowPosition(index * me.rowHeight)}px)`,
         ...style
       });
       const params = {
@@ -511,7 +511,7 @@
       rowEl.classList.add(index % 2 === 1 ? ROW_ODD : ROW_EVEN);
       item.$selected && rowEl.classList.add(ROW_SELECTED);
 
-      rowEl.style.transform = `translateY(${index * me.rowHeight}px)`;
+      rowEl.style.transform = `translateY(${me.scroller.rowPosition(index * me.rowHeight)}px)`;
       rowEl.setAttribute('row-id', item.id);
       rowEl.setAttribute('row-index', index);
       rowEl.setAttribute('row-group', item.$rowGroupValue.replaceAll('-', '$').split('/').join('-'));
@@ -553,6 +553,11 @@
       }
 
       const rowEl = div(ROW);
+
+      if (me.rowHeight !== 28) {
+        rowEl.style.height = `${me.rowHeight}px`;
+      }
+
       const prevIndex = me.store.prevIdRowIndexesMap.get(item.id);
       const index = item.rowIndex;
 
@@ -561,7 +566,7 @@
       if (smoothPositionAnimate) {
         positionY = me.getSmoothPositionY(item, true);
       } else {
-        positionY = prevIndex * me.rowHeight;
+        positionY = me.scroller.rowPosition(prevIndex * me.rowHeight);
       }
 
       item.$selected && rowEl.classList.add(ROW_SELECTED);
@@ -735,7 +740,7 @@
         positionY = me.scroller.scrollTop + me.height + bufferPosition;
       }
 
-      return positionY;
+      return me.scroller.rowPosition(positionY);
     },
     updateRowPosition(item) {
       const me = this;
@@ -746,7 +751,7 @@
         return;
       }
 
-      rowEl.style.transform = `translateY(${item.rowIndex * me.rowHeight}px)`;
+      rowEl.style.transform = `translateY(${me.scroller.rowPosition(item.rowIndex * me.rowHeight)}px)`;
       rowEl.setAttribute('row-index', item.rowIndex);
     },
     removeNotNeededRows() {
