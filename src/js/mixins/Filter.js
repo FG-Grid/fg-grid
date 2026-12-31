@@ -119,8 +119,8 @@
         field.input.style.display = '';
         field.elText.style.display = 'none';
         field.elButton.style.display = 'none';
-        field.input.value = count + ' filters';
-        field.input.title = 'Edit ' + count + ' filters in Filters panel';
+        field.input.value = this.getLangText('filterConditions', { count });
+        field.input.title = this.getLangText('editFilterConditions', { count });
         field.input.setAttribute('aria-label', field.input.title);
         return;
       }
@@ -343,7 +343,7 @@
         column = me.getColumn(column);
       }
 
-      switch (value){
+      switch(value){
         case '+':
         case '-':
         case 'empty':
@@ -352,7 +352,7 @@
           break;
       }
 
-      switch (value){
+      switch(value){
         case '=':
         case '<':
         case '>':

@@ -22,6 +22,7 @@
       const me = this;
 
       if(me.columnDragging){
+        clearTimeout(me.$columnDragTimer);
         const columnDragging = me.columnDragging;
         const dragColumnCellEl = EL(columnDragging.dragColumnCellEl);
         const {
@@ -80,10 +81,7 @@
           }
         } else {
           me.updateColumnPinDropPreview(event);
-          if(!me.debouceColumnDraggingFn){
-            me.debouceColumnDraggingFn = Fancy.debounce(me.onColumnDragging, 50);
-          }
-          me.debouceColumnDraggingFn(event);
+          me.$columnDragTimer = setTimeout(() => me.onColumnDragging(event), 50);
         }
       } else {
         me.isEditing && me.hideActiveEditor();
@@ -233,16 +231,33 @@
       this.$pinDropPreview?.remove();
       delete this.$pinDropPreview;
     },
-    finishColumnPinDrag(event) {
-      const target = this.columnDragging && this.getColumnPinDropTarget(event);
-      this.clearColumnPinDropPreview();
-      if(!target) return;
-      this.moveColumnToPinRegion(this.columnDragMouseDownColumn, target.side, target.target, target.after);
-    },
-    onColumnDragging(event){
+    finishColumnDrag(event){
       const me = this;
 
-      if(!me.columnDragMouseDownColumn || !me.columnDragging || me.animatingColumnsPosition || me.columnDragging.inBar || me.getColumnPinDropTarget(event)) return;
+      clearTimeout(me.$columnDragTimer);
+      delete me.$columnDragTimer;
+
+      const target = me.columnDragging && me.getColumnPinDropTarget(event);
+
+      me.clearColumnPinDropPreview();
+
+      if(target){
+        me.moveColumnToPinRegion(me.columnDragMouseDownColumn, target.side, target.target, target.after);
+        return;
+      }
+
+      if(!me.columnDragging || me.columnDragging.inBar) return;
+
+      const rect = me.headerEl.getBoundingClientRect();
+
+      if(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+
+      me.onColumnDragging(event, true);
+    },
+    onColumnDragging(event, finish = false){
+      const me = this;
+
+      if(!me.columnDragMouseDownColumn || !me.columnDragging || (me.animatingColumnsPosition && !finish) || me.columnDragging.inBar || me.getColumnPinDropTarget(event)) return;
 
       const cursorInColumnIndex = me.isCursorInAnotherColumn(event);
 
@@ -327,9 +342,11 @@
 
       reRenderColumns.length && me.addColumnCells(reRenderColumns);
 
-      setTimeout(() => {
+      clearTimeout(me.$columnMoveTimer);
+      me.$columnMoveTimer = setTimeout(() => {
         me.gridEl.classList.remove(ANIMATE_CELLS_POSITION);
         delete me.animatingColumnsPosition;
+        delete me.$columnMoveTimer;
       }, 300);
     }
   };

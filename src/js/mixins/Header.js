@@ -313,11 +313,10 @@
       document.addEventListener('mousemove', me.onColumnDragMouseMoveFn);
 
       document.addEventListener('mouseup', (upEvent) => {
-        me.finishColumnPinDrag(upEvent);
+        me.finishColumnDrag(upEvent);
         delete me.columnDragDownX;
         delete me.columnDragDownY;
         delete me.columnDragMouseDownColumn;
-        delete me.debouceColumnDraggingFn;
 
         setTimeout(() => {
           me.activeRowGroupBarItemEl?.classList.remove(ROW_GROUP_BAR_ITEM_ACTIVE);

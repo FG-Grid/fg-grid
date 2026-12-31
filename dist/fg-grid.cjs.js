@@ -1,5 +1,5 @@
 const Fancy$1 = {
-  version: '2.1.0',
+  version: '2.1.1',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -177,6 +177,12 @@ Fancy.debounce = (func, delay) => {
 };
 
 Fancy.svg = {
+  close: [
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">',
+    '<path d="M18 6 6 18" stroke-width="2"></path>',
+    '<path d="m6 6 12 12" stroke-width="2"></path>',
+    '</svg>'
+  ].join(''),
   chevronRight: [
     '<svg viewBox="0 0 16 16" style="shape-rendering: geometricprecision;">',
     '<path fill-rule="evenodd" fill="currentColor" d="M5.054 4.524a1.04 1.04 0 0 1 1.47-1.47l4.211 4.211a1.04 1.04 0 0 1 0 1.47l-4.21 4.21a1.04 1.04 0 0 1-1.47-1.47L8.53 8 5.054 4.524z"></path>',
@@ -4143,6 +4149,62 @@ Fancy.copyText = (text) => {
     reset: 'Reset',
     selectAll: 'Select All',
     loading: 'Loading...',
+    columns: 'Columns',
+    filters: 'Filters',
+    groups: 'Groups',
+    sorters: 'Sorters',
+    gridTools: 'Grid tools',
+    toolPanels: 'Tool panels',
+    resizeToolPanel: 'Resize tool panel',
+    closePanel: 'Close panel',
+    findColumn: 'Find a column',
+    noMatchingColumns: 'No matching columns',
+    visibleColumns: '{visible} of {total} visible',
+    showAll: 'Show all',
+    showMatches: 'Show matches',
+    grouped: 'Grouped',
+    groupBy: 'Group by',
+    addGroup: 'Add group',
+    addAnotherGroup: 'Add another group',
+    chooseGroupColumn: 'Choose a column to group rows.',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
+    groupingUnavailable: 'Grouping cannot be changed while the grid is busy or if no data columns remain visible.',
+    filterBy: 'Filter by',
+    addFilter: 'Add filter',
+    filterPlaceholder: 'Filter...',
+    filterValueFor: 'Filter value for {column}',
+    invalidRegularExpression: 'Invalid regular expression',
+    filterConditions: '{count} filters',
+    editFilterConditions: 'Edit {count} filters in Filters panel',
+    sortBy: 'Sort by',
+    addSort: 'Add sort',
+    ascending: 'Ascending',
+    descending: 'Descending',
+    sortColumn: 'Sort {column} {direction}',
+    clearAll: 'Clear all',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    moveSortUp: 'Move sort up',
+    moveSortDown: 'Move sort down',
+    removeSort: 'Remove sort',
+    moveGroupUp: 'Move group up',
+    moveGroupDown: 'Move group down',
+    removeGroup: 'Remove group',
+    remove: 'Remove {column}',
+    hiddenColumnsCount: '{panel}, {count} hidden',
+    groupLevelsCount: '{panel}, {count} levels',
+    activeToolsCount: '{panel}, {count} active',
+    find: 'Find...',
+    findInVisibleRows: 'Find in visible rows',
+    next: 'Next',
+    findNext: 'Find next matching row',
+    noMatches: 'No matches',
+    rowNumber: 'Row {number}',
+    rowCount: '{count} rows',
+    selectionCount: '{count} selected',
+    button: 'Button',
+    toggle: 'Toggle',
     sign: {
       clear: 'Clear',
       list: 'List',
@@ -4248,7 +4310,7 @@ Fancy.copyText = (text) => {
       me.renderedRowsIdMap = new Map();
       me.columnsIdIndexMap = new Map();
 
-      if(Fancy.hasGroupTools(config) && config.rowGroupBar === undefined){
+      if(Fancy.hasRowGroupBarItem(config) && config.rowGroupBar === undefined){
         config.rowGroupBar = true;
       }
 
@@ -4339,6 +4401,7 @@ Fancy.copyText = (text) => {
     updateWidth(){
       const me = this;
       const width = me.getTotalColumnsWidth();
+      if(me.sideBarHostEl) me.updateBarsLayout();
       // Scroller owns the actual scrollable widths (including the center gutter).
       // Do not temporarily shrink them: at max scroll that clamps scrollLeft.
       me.headerInnerContainerEl.style.width = width + 'px';
@@ -4451,14 +4514,14 @@ Fancy.copyText = (text) => {
 
       if(config.lang){
         for(let p in config.lang){
-          if(typeof config.lang[p] !== 'object'){
+          if(typeof config.lang[p] === 'string'){
             $lang[p] = config.lang[p];
           }
         }
 
         if(config.lang.sign){
           for(let p in config.lang.sign){
-            $lang.sign[p] = config.lang.sign[p];
+            if(typeof config.lang.sign[p] === 'string') $lang.sign[p] = config.lang.sign[p];
           }
         }
 
@@ -4645,6 +4708,10 @@ Fancy.copyText = (text) => {
 
       return config;
     }
+    getLangText(key, params){
+      const text = this.lang[key];
+      return params ? text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match) : text;
+    }
     initStore(config) {
       this.store = new Fancy.Store(config);
     }
@@ -4747,6 +4814,8 @@ Fancy.copyText = (text) => {
       const me = this;
 
       clearTimeout(me.$pinAnimationTimer);
+      clearTimeout(me.$columnDragTimer);
+      clearTimeout(me.$columnMoveTimer);
       me.clearColumnPinDropPreview();
       me.destroyHeaderCellMenuList();
       me.scroller.resizeObserver?.disconnect();
@@ -6399,11 +6468,10 @@ Fancy.copyText = (text) => {
       document.addEventListener('mousemove', me.onColumnDragMouseMoveFn);
 
       document.addEventListener('mouseup', (upEvent) => {
-        me.finishColumnPinDrag(upEvent);
+        me.finishColumnDrag(upEvent);
         delete me.columnDragDownX;
         delete me.columnDragDownY;
         delete me.columnDragMouseDownColumn;
-        delete me.debouceColumnDraggingFn;
 
         setTimeout(() => {
           me.activeRowGroupBarItemEl?.classList.remove(ROW_GROUP_BAR_ITEM_ACTIVE);
@@ -8411,8 +8479,8 @@ Fancy.copyText = (text) => {
         field.input.style.display = '';
         field.elText.style.display = 'none';
         field.elButton.style.display = 'none';
-        field.input.value = count + ' filters';
-        field.input.title = 'Edit ' + count + ' filters in Filters panel';
+        field.input.value = this.getLangText('filterConditions', { count });
+        field.input.title = this.getLangText('editFilterConditions', { count });
         field.input.setAttribute('aria-label', field.input.title);
         return;
       }
@@ -8635,7 +8703,7 @@ Fancy.copyText = (text) => {
         column = me.getColumn(column);
       }
 
-      switch (value){
+      switch(value){
         case '+':
         case '-':
         case 'empty':
@@ -8644,7 +8712,7 @@ Fancy.copyText = (text) => {
           break;
       }
 
-      switch (value){
+      switch(value){
         case '=':
         case '<':
         case '>':
@@ -9035,7 +9103,7 @@ Fancy.copyText = (text) => {
     setRowGroups(indices){
       const me = this;
 
-      if(!me.rowGroupBarEl || !Array.isArray(indices) || me.grouping || me.columnDragging) return false;
+      if(!Array.isArray(indices) || me.grouping || me.columnDragging) return false;
       const next = [...new Set(indices)];
       const candidates = next.map(index => me.getColumn(index));
       if(candidates.some(column => !column || column.index === undefined || column.$isRowGroupColumn || column.type === 'order' || column.rowGroupable === false || column.getter)) return false;
@@ -9057,7 +9125,7 @@ Fancy.copyText = (text) => {
         me.beforeGrouping();
         candidates.forEach((column, index) => column.rowGroupOrder = index);
         me.syncRowGroupBarOrder(candidates);
-        me.reConfigRowGroups();
+        me.reConfigRowGroups(next);
         return true;
       }
 
@@ -9137,11 +9205,13 @@ Fancy.copyText = (text) => {
       me.renderVisibleHeaderCells();
       if(me.filterBar) me.renderVisibleFilterBarCells();
       me.updatePinnedHeaderControls();
-      me.reConfigRowGroups();
+      me.reConfigRowGroups(next);
       return true;
     },
     syncRowGroupBarOrder(columns){
       const me = this;
+
+      if(!me.rowGroupBarEl) return;
 
       const oldItems = new Map((me.rowGroupBarItemColumns || []).map((column, i) => [column.index, me.rowGroupBarItems[i]]));
       const first = new Map();
@@ -9191,23 +9261,25 @@ Fancy.copyText = (text) => {
         });
       }
     },
-    reConfigRowGroups(){
+    reConfigRowGroups(rowGroups){
       const me = this;
 
       const store = me.store;
       const scroller = me.scroller;
-      let rowGroups = [];
 
       me.grouping = true;
 
       me.terminateVisibleRows();
 
-      if(me.rowGroupBarItemColumns?.length !== undefined){
-        me.rowGroupBarItemColumns.forEach(column => {
-          rowGroups.push(column.index);
-        });
-      } else {
-        rowGroups = store.rowGroups;
+      if(rowGroups === undefined){
+        rowGroups = [];
+        if(me.rowGroupBarItemColumns?.length !== undefined){
+          me.rowGroupBarItemColumns.forEach(column => {
+            rowGroups.push(column.index);
+          });
+        } else {
+          rowGroups = store.rowGroups;
+        }
       }
 
       store.reConfigRowGroups(rowGroups);
@@ -9379,6 +9451,9 @@ Fancy.copyText = (text) => {
       me.onColumnDragMouseMoveFn = me.onColumnDragMouseMove.bind(this);
       document.body.addEventListener('mousemove', me.onColumnDragMouseMoveFn);
       document.addEventListener('mouseup', () => {
+        clearTimeout(me.$columnDragTimer);
+        delete me.$columnDragTimer;
+
         const columnDragging = me.columnDragging;
         const {
           dragItemFromRowGroupBar,
@@ -10639,6 +10714,7 @@ Fancy.copyText = (text) => {
       const me = this;
 
       if(me.columnDragging){
+        clearTimeout(me.$columnDragTimer);
         const columnDragging = me.columnDragging;
         const dragColumnCellEl = EL(columnDragging.dragColumnCellEl);
         const {
@@ -10697,10 +10773,7 @@ Fancy.copyText = (text) => {
           }
         } else {
           me.updateColumnPinDropPreview(event);
-          if(!me.debouceColumnDraggingFn){
-            me.debouceColumnDraggingFn = Fancy.debounce(me.onColumnDragging, 50);
-          }
-          me.debouceColumnDraggingFn(event);
+          me.$columnDragTimer = setTimeout(() => me.onColumnDragging(event), 50);
         }
       } else {
         me.isEditing && me.hideActiveEditor();
@@ -10850,16 +10923,33 @@ Fancy.copyText = (text) => {
       this.$pinDropPreview?.remove();
       delete this.$pinDropPreview;
     },
-    finishColumnPinDrag(event) {
-      const target = this.columnDragging && this.getColumnPinDropTarget(event);
-      this.clearColumnPinDropPreview();
-      if(!target) return;
-      this.moveColumnToPinRegion(this.columnDragMouseDownColumn, target.side, target.target, target.after);
-    },
-    onColumnDragging(event){
+    finishColumnDrag(event){
       const me = this;
 
-      if(!me.columnDragMouseDownColumn || !me.columnDragging || me.animatingColumnsPosition || me.columnDragging.inBar || me.getColumnPinDropTarget(event)) return;
+      clearTimeout(me.$columnDragTimer);
+      delete me.$columnDragTimer;
+
+      const target = me.columnDragging && me.getColumnPinDropTarget(event);
+
+      me.clearColumnPinDropPreview();
+
+      if(target){
+        me.moveColumnToPinRegion(me.columnDragMouseDownColumn, target.side, target.target, target.after);
+        return;
+      }
+
+      if(!me.columnDragging || me.columnDragging.inBar) return;
+
+      const rect = me.headerEl.getBoundingClientRect();
+
+      if(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+
+      me.onColumnDragging(event, true);
+    },
+    onColumnDragging(event, finish = false){
+      const me = this;
+
+      if(!me.columnDragMouseDownColumn || !me.columnDragging || (me.animatingColumnsPosition && !finish) || me.columnDragging.inBar || me.getColumnPinDropTarget(event)) return;
 
       const cursorInColumnIndex = me.isCursorInAnotherColumn(event);
 
@@ -10944,9 +11034,11 @@ Fancy.copyText = (text) => {
 
       reRenderColumns.length && me.addColumnCells(reRenderColumns);
 
-      setTimeout(() => {
+      clearTimeout(me.$columnMoveTimer);
+      me.$columnMoveTimer = setTimeout(() => {
         me.gridEl.classList.remove(ANIMATE_CELLS_POSITION);
         delete me.animatingColumnsPosition;
+        delete me.$columnMoveTimer;
       }, 300);
     }
   };
@@ -12908,7 +13000,6 @@ Fancy.copyText = (text) => {
   const icons = {
     columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
     sorters: 'M8 3v18M4 7l4-4 4 4M16 21V3M12 17l4 4 4-4',
-    close: 'M6 6l12 12M18 6L6 18',
     up: 'M6 14l6-6 6 6',
     down: 'M6 10l6 6 6-6',
     plus: 'M12 5v14M5 12h14'
@@ -12921,17 +13012,18 @@ Fancy.copyText = (text) => {
     return el;
   };
   const createIcon = name => {
-    if(['filters', 'chevron', 'groups', 'drag', 'remove'].includes(name)){
+    if(['filters', 'chevron', 'groups', 'drag', 'remove', 'close'].includes(name)){
       const template = document.createElement('template');
       template.innerHTML = Fancy.svg[{
         filters: 'filter',
         chevron: 'chevronRight',
         groups: 'group',
         drag: 'groupCellDrag',
-        remove: 'remove'
+        remove: 'remove',
+        close: 'close'
       } [name]];
       const svgEl = template.content.firstElementChild;
-      svgEl.classList.add(SIDE_NATIVE_FILTER_ICON);
+      if(name !== 'close') svgEl.classList.add(SIDE_NATIVE_FILTER_ICON);
       svgEl.setAttribute('aria-hidden', 'true');
       return svgEl;
     }
@@ -12973,7 +13065,7 @@ Fancy.copyText = (text) => {
 
       me.bar = bar;
       me.id = me.grid.id + '-tools-' + (bar ? 'bar-' + bar.id : 'side-' + (config.position || 'right'));
-      me.sideBarTabs = (config.panels || tabs).filter((tab, i, all) => tabs.includes(tab) && (tab !== 'groups' || me.grid.rowGroupBar) && all.indexOf(tab) === i);
+      me.sideBarTabs = (config.panels || tabs).filter((tab, i, all) => tabs.includes(tab) && all.indexOf(tab) === i);
       if(!me.sideBarTabs.length) return;
       me.sideBarActive = me.sideBarTabs.includes(config.defaultPanel) ? config.defaultPanel : null;
       me.sideBarWidth = Math.max(190, Math.min(480, Number(config.width) || 260));
@@ -12991,7 +13083,7 @@ Fancy.copyText = (text) => {
       me.sideBarEl.classList.toggle(SIDE_LEFT, me.sideBarPosition === 'left');
       me.sideBarEl.classList.toggle(SIDE_TOP, me.sideBarPosition === 'top');
       me.sideBarDockEl = newElement('aside', SIDE_DOCK);
-      me.sideBarDockEl.setAttribute('aria-label', 'Grid tools');
+      me.sideBarDockEl.setAttribute('aria-label', me.grid.lang.gridTools);
       me.sideBarDockEl.addEventListener('keydown', e => {
         e.stopPropagation();
         if(e.key === 'Escape') me.closeSideBar();
@@ -13000,11 +13092,11 @@ Fancy.copyText = (text) => {
       me.sideBarPanelEl = newElement('section', SIDE_PANEL);
       me.sideBarPanelEl.id = me.id + '-side-panel';
       me.sideBarRailEl = newElement('nav', SIDE_RAIL);
-      me.sideBarRailEl.setAttribute('aria-label', 'Tool panels');
+      me.sideBarRailEl.setAttribute('aria-label', me.grid.lang.toolPanels);
       me.sideBarButtons = new Map();
       me.sideBarBadges = new Map();
       for(const tab of me.sideBarTabs){
-        const label = tab[0].toUpperCase() + tab.slice(1);
+        const label = me.grid.lang[tab];
         const el = createButton(label, () => me.toggleSideBar(tab), tab);
         el.classList.add(SIDE_TAB);
         el.append(createElement('span', SIDE_TAB_LABEL, label));
@@ -13026,7 +13118,7 @@ Fancy.copyText = (text) => {
       }
       me.sideBarHandleEl = div(SIDE_RESIZE);
       me.sideBarHandleEl.setAttribute('role', 'separator');
-      me.sideBarHandleEl.setAttribute('aria-label', 'Resize tool panel');
+      me.sideBarHandleEl.setAttribute('aria-label', me.grid.lang.resizeToolPanel);
       me.sideBarHandleEl.setAttribute('aria-orientation', 'vertical');
       me.sideBarHandleEl.tabIndex = 0;
       me.sideBarHandleEl.addEventListener('keydown', e => {
@@ -13152,9 +13244,13 @@ Fancy.copyText = (text) => {
         badge.textContent = String(count);
         badge.hidden = !count;
         me.sideBarButtons.get(tab).classList.toggle(SIDE_TAB_HAS_SETTINGS, !!count);
-        const label = tab[0].toUpperCase() + tab.slice(1);
-        const meaning = tab === 'columns' ? ' hidden' : tab === 'groups' ? ' levels' : ' active';
-        me.sideBarButtons.get(tab).setAttribute('aria-label', label + (count ? ', ' + count + meaning : ''));
+        const button = me.sideBarButtons.get(tab);
+        const label = button.querySelector(`.${SIDE_TAB_LABEL}`).textContent;
+        const key = tab === 'columns' ? 'hiddenColumnsCount' : tab === 'groups' ? 'groupLevelsCount' : 'activeToolsCount';
+        button.setAttribute('aria-label', count ? me.grid.getLangText(key, {
+          panel: label,
+          count
+        }) : label);
       });
     },
     destroySideBarTop(){
@@ -13213,15 +13309,15 @@ Fancy.copyText = (text) => {
       if(!me.sideBarActive) return;
       const panelEl = me.sideBarPanelEl;
       const tab = me.sideBarActive;
-      panelEl.setAttribute('aria-label', tab[0].toUpperCase() + tab.slice(1));
+      panelEl.setAttribute('aria-label', me.grid.lang[tab]);
       const active = document.activeElement;
       const keepSearchFocus = active?.classList.contains(SIDE_SEARCH) && panelEl.contains(active);
       const oldScroll = panelEl.querySelector(`.${SIDE_CONTENT}`)?.scrollTop || 0;
       const headingEl = newElement('header', SIDE_HEADING);
-      headingEl.append(createElement('strong', '', tab[0].toUpperCase() + tab.slice(1)), createButton('Close panel', () => me.closeSideBar(), 'close'));
+      headingEl.append(createElement('strong', '', me.grid.lang[tab]), createButton(me.grid.lang.closePanel, () => me.closeSideBar(), 'close'));
       const contentEl = div(SIDE_CONTENT);
       const hasSearch = tab === 'columns';
-      const searchFieldEl = hasSearch ? createSearchField(me.sideBarQueries[tab] || '', 'Find a column', value => {
+      const searchFieldEl = hasSearch ? createSearchField(me.sideBarQueries[tab] || '', me.grid.lang.findColumn, value => {
         me.sideBarQueries[tab] = value;
         me.renderSideBarContent(contentEl, tab);
       }) : null;
@@ -13252,14 +13348,17 @@ Fancy.copyText = (text) => {
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      summaryEl.append(createElement('span', '', all.filter(column => !column.hidden).length + ' of ' + all.length + ' visible'));
-      const showButtonEl = createButton(me.sideBarQueries.columns ? 'Show matches' : 'Show all', () => {
+      summaryEl.append(createElement('span', '', me.grid.getLangText('visibleColumns', {
+        visible: all.filter(column => !column.hidden).length,
+        total: all.length
+      })));
+      const showButtonEl = createButton(me.sideBarQueries.columns ? me.grid.lang.showMatches : me.grid.lang.showAll, () => {
         columns.filter(column => column.hidden && !me.grid.store.rowGroups.includes(column.index)).forEach(column => me.grid.showColumn(column, true));
         me.renderSideBarPanel();
       });
       summaryEl.append(showButtonEl);
       contentEl.append(summaryEl);
-      if(!columns.length) contentEl.append(createElement('p', SIDE_EMPTY, 'No matching columns'));
+      if(!columns.length) contentEl.append(createElement('p', SIDE_EMPTY, me.grid.lang.noMatchingColumns));
       let previousPath;
       for(const column of columns){
         const path = (column.$headerPath || []).map(group => group.title).join(' / ');
@@ -13279,7 +13378,7 @@ Fancy.copyText = (text) => {
         });
         labelEl.append(inputEl, createElement('span', '', getColumnTitle(column)));
         rowEl.append(labelEl);
-        if(grouped) rowEl.append(createElement('span', SIDE_MUTED, 'Grouped'));
+        if(grouped) rowEl.append(createElement('span', SIDE_MUTED, me.grid.lang.grouped));
         else if(!me.grid.nestedColumnHeaders && !column.hidden && column.draggable !== false){
           rowEl.draggable = true;
           rowEl.classList.add(SIDE_DRAGGABLE);
@@ -13314,7 +13413,7 @@ Fancy.copyText = (text) => {
               [1, 'down']
             ]){
             const target = visible[index + delta];
-            const move = createButton(delta < 0 ? 'Move up' : 'Move down', () => {
+            const move = createButton(delta < 0 ? me.grid.lang.moveUp : me.grid.lang.moveDown, () => {
               me.grid.moveColumn(me.grid.columns.indexOf(column), me.grid.columns.indexOf(target));
               me.renderSideBarPanel();
             }, glyph);
@@ -13326,6 +13425,8 @@ Fancy.copyText = (text) => {
       }
     },
     createSideBarColumnPicker(label, getCandidates, onChoose){
+      const me = this;
+
       const pickerEl = div(SIDE_GROUP_PICKER);
       const optionsEl = div(SIDE_GROUP_OPTIONS);
       const choicesEl = div(SIDE_GROUP_CHOICES);
@@ -13333,7 +13434,7 @@ Fancy.copyText = (text) => {
       addButtonEl.classList.add(SIDE_GROUP_ADD);
       addButtonEl.append(createElement('span', '', label), createIcon('chevron'));
       addButtonEl.setAttribute('aria-expanded', 'false');
-      const searchFieldEl = createSearchField('', 'Find a column', () => updateChoices());
+      const searchFieldEl = createSearchField('', me.grid.lang.findColumn, () => updateChoices());
       optionsEl.append(searchFieldEl, choicesEl);
       optionsEl.hidden = true;
       pickerEl.append(addButtonEl, optionsEl);
@@ -13350,7 +13451,7 @@ Fancy.copyText = (text) => {
           choice.classList.add(SIDE_GROUP_CHOICE);
           choicesEl.append(choice);
         });
-        if(!columns.length) choicesEl.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+        if(!columns.length) choicesEl.append(createElement('div', SIDE_GROUP_HINT, me.grid.lang.noMatchingColumns));
       };
       const toggle = (open) => {
         const show = (open ?? optionsEl.hidden) && !addButtonEl.disabled;
@@ -13389,14 +13490,14 @@ Fancy.copyText = (text) => {
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      const resetButtonEl = createButton('Clear all', () => me.changeSideBarSorters([]));
-      summaryEl.append(createElement('span', '', 'Sort by'), resetButtonEl);
+      const resetButtonEl = createButton(me.grid.lang.clearAll, () => me.changeSideBarSorters([]));
+      summaryEl.append(createElement('span', '', me.grid.lang.sortBy), resetButtonEl);
       const listEl = div([SIDE_GROUP_LIST, SIDE_SORTER_LIST]);
       const getCandidates = () => {
         const ids = new Set(me.grid.getSorters().map(s => s.column.id));
         return me.getSideBarColumns().filter(column => column.sortable && !ids.has(column.id));
       };
-      const picker = me.createSideBarColumnPicker('Add sort', getCandidates, column =>
+      const picker = me.createSideBarColumnPicker(me.grid.lang.addSort, getCandidates, column =>
         me.changeSideBarSorters([...me.grid.getSorters(), {
           column,
           dir: 'ASC'
@@ -13434,7 +13535,7 @@ Fancy.copyText = (text) => {
       const gripEl = span(SIDE_GROUP_GRIP);
       gripEl.append(createIcon('drag'));
       const nameEl = span(SIDE_GROUP_NAME);
-      const directionButtonEl = createButton('Ascending', () => {
+      const directionButtonEl = createButton(me.grid.lang.ascending, () => {
         const next = me.grid.getSorters();
         const sorter = next.find(s => s.column.id === id);
         if(sorter){
@@ -13446,9 +13547,9 @@ Fancy.copyText = (text) => {
         const index = me.grid.getSorters().findIndex(s => s.column.id === id);
         me.moveSideBarSorter(id, index + delta);
       };
-      const upButtonEl = createButton('Move sort up', () => move(-1), 'up');
-      const downButtonEl = createButton('Move sort down', () => move(1), 'down');
-      const removeButtonEl = createButton('Remove sort', () => me.changeSideBarSorters(me.grid.getSorters().filter(s => s.column.id !== id)), 'remove');
+      const upButtonEl = createButton(me.grid.lang.moveSortUp, () => move(-1), 'up');
+      const downButtonEl = createButton(me.grid.lang.moveSortDown, () => move(1), 'down');
+      const removeButtonEl = createButton(me.grid.lang.removeSort, () => me.changeSideBarSorters(me.grid.getSorters().filter(s => s.column.id !== id)), 'remove');
       rowEl.append(gripEl, nameEl, directionButtonEl, upButtonEl, downButtonEl, removeButtonEl);
       rowEl.draggable = true;
       rowEl.addEventListener('dragstart', event => {
@@ -13512,11 +13613,17 @@ Fancy.copyText = (text) => {
           view.items.set(id, item);
         }
         item.name.textContent = getColumnTitle(sorter.column);
-        item.direction.textContent = sorter.dir === 'ASC' ? 'Ascending' : 'Descending';
-        item.direction.setAttribute('aria-label', 'Sort ' + getColumnTitle(sorter.column) + ' ' + item.direction.textContent.toLowerCase());
+        item.direction.textContent = sorter.dir === 'ASC' ? me.grid.lang.ascending : me.grid.lang.descending;
+        item.direction.title = item.direction.textContent;
+        item.direction.setAttribute('aria-label', me.grid.getLangText('sortColumn', {
+          column: getColumnTitle(sorter.column),
+          direction: item.direction.textContent
+        }));
         item.up.disabled = i === 0;
         item.down.disabled = i === order.length - 1;
-        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(sorter.column));
+        const removeText = me.grid.getLangText('remove', { column: getColumnTitle(sorter.column) });
+        item.remove.setAttribute('aria-label', removeText);
+        item.remove.title = removeText;
         if(view.list.children[i] !== item.row) view.list.insertBefore(item.row, view.list.children[i] || null);
       });
       view.order = order;
@@ -13555,20 +13662,20 @@ Fancy.copyText = (text) => {
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      const label = createElement('span', '', 'Group by');
-      const resetButtonEl = createButton('Clear all', () => me.changeSideBarGroups([]));
+      const label = createElement('span', '', me.grid.lang.groupBy);
+      const resetButtonEl = createButton(me.grid.lang.clearAll, () => me.changeSideBarGroups([]));
       summaryEl.append(label, resetButtonEl);
       const listEl = div(SIDE_GROUP_LIST);
-      const emptyEl = createElement('div', SIDE_GROUP_HINT, 'Choose a column to group rows.');
+      const emptyEl = createElement('div', SIDE_GROUP_HINT, me.grid.lang.chooseGroupColumn);
       const pickerEl = div(SIDE_GROUP_PICKER);
-      const addButtonEl = createButton('Add group', () => me.toggleSideBarGroupPicker(), 'plus');
+      const addButtonEl = createButton(me.grid.lang.addGroup, () => me.toggleSideBarGroupPicker(), 'plus');
       addButtonEl.classList.add(SIDE_GROUP_ADD);
-      const addText = createElement('span', '', 'Add group');
+      const addText = createElement('span', '', me.grid.lang.addGroup);
       addButtonEl.append(addText, createIcon('chevron'));
       addButtonEl.setAttribute('aria-expanded', 'false');
       // Keep the search and choice list separate from selected, ordered levels.
       const optionsEl = div(SIDE_GROUP_OPTIONS);
-      const searchFieldEl = createSearchField('', 'Find a column', () => me.syncSideBarGroupOptions());
+      const searchFieldEl = createSearchField('', me.grid.lang.findColumn, () => me.syncSideBarGroupOptions());
       const choicesEl = div(SIDE_GROUP_CHOICES);
       optionsEl.append(searchFieldEl, choicesEl);
       optionsEl.hidden = true;
@@ -13576,10 +13683,10 @@ Fancy.copyText = (text) => {
       const statusEl = div(SIDE_GROUP_STATUS);
       statusEl.setAttribute('role', 'status');
       const actionsEl = div(SIDE_GROUP_ACTIONS);
-      const expandButtonEl = createButton('Expand all', () => me.grid.expandAll(), 'down');
-      expandButtonEl.append(createElement('span', '', 'Expand all'));
-      const collapseButtonEl = createButton('Collapse all', () => me.grid.collapseAll(), 'up');
-      collapseButtonEl.append(createElement('span', '', 'Collapse all'));
+      const expandButtonEl = createButton(me.grid.lang.expandAll, () => me.grid.expandAll(), 'down');
+      expandButtonEl.append(createElement('span', '', me.grid.lang.expandAll));
+      const collapseButtonEl = createButton(me.grid.lang.collapseAll, () => me.grid.collapseAll(), 'up');
+      collapseButtonEl.append(createElement('span', '', me.grid.lang.collapseAll));
       actionsEl.append(expandButtonEl, collapseButtonEl);
       contentEl.append(summaryEl, emptyEl, listEl, pickerEl, statusEl, actionsEl);
       me.sideBarGroupView = {
@@ -13639,7 +13746,7 @@ Fancy.copyText = (text) => {
         choice.classList.add(SIDE_GROUP_CHOICE);
         view.choices.append(choice);
       }
-      if(!columns.length) view.choices.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+      if(!columns.length) view.choices.append(createElement('div', SIDE_GROUP_HINT, me.grid.lang.noMatchingColumns));
     },
     changeSideBarGroups(next){
       const me = this;
@@ -13650,7 +13757,7 @@ Fancy.copyText = (text) => {
         me.syncSideBarGroups();
         return true;
       }
-      if(view) view.status.textContent = 'Grouping cannot be changed while the grid is busy or if no data columns remain visible.';
+      if(view) view.status.textContent = me.grid.lang.groupingUnavailable;
       return false;
     },
     createSideBarGroupItem(index){
@@ -13668,9 +13775,9 @@ Fancy.copyText = (text) => {
         [next[from], next[to]] = [next[to], next[from]];
         me.changeSideBarGroups(next);
       };
-      const upButtonEl = createButton('Move group up', () => move(-1), 'up');
-      const downButtonEl = createButton('Move group down', () => move(1), 'down');
-      const removeButtonEl = createButton('Remove group', () => me.changeSideBarGroups(me.grid.getRowGroups().filter(value => value !== index)), 'remove');
+      const upButtonEl = createButton(me.grid.lang.moveGroupUp, () => move(-1), 'up');
+      const downButtonEl = createButton(me.grid.lang.moveGroupDown, () => move(1), 'down');
+      const removeButtonEl = createButton(me.grid.lang.removeGroup, () => me.changeSideBarGroups(me.grid.getRowGroups().filter(value => value !== index)), 'remove');
       rowEl.append(gripEl, nameEl, upButtonEl, downButtonEl, removeButtonEl);
       rowEl.draggable = true;
       rowEl.addEventListener('dragstart', event => {
@@ -13745,8 +13852,9 @@ Fancy.copyText = (text) => {
           view.items.set(index, item);
         }
         item.name.textContent = getColumnTitle(column);
-        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(column));
-        item.remove.title = 'Remove ' + getColumnTitle(column);
+        const removeText = me.grid.getLangText('remove', { column: getColumnTitle(column) });
+        item.remove.setAttribute('aria-label', removeText);
+        item.remove.title = removeText;
         item.up.disabled = position === 0;
         item.down.disabled = position === grouped.length - 1;
         if(view.list.children[position] !== item.row) view.list.insertBefore(item.row, view.list.children[position] || null);
@@ -13756,7 +13864,9 @@ Fancy.copyText = (text) => {
       view.list.hidden = !grouped.length;
       view.reset.hidden = !grouped.length;
       view.actions.hidden = !grouped.length;
-      view.addText.textContent = grouped.length ? 'Add another group' : 'Add group';
+      view.addText.textContent = grouped.length ? me.grid.lang.addAnotherGroup : me.grid.lang.addGroup;
+      view.add.title = view.addText.textContent;
+      view.add.setAttribute('aria-label', view.addText.textContent);
       const noCandidates = !me.getSideBarGroupCandidates().length;
       view.add.disabled = noCandidates;
       if(noCandidates){
@@ -13826,15 +13936,15 @@ Fancy.copyText = (text) => {
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      me.sideBarFilterCountEl = createElement('span', '', 'Filter by');
-      me.sideBarFilterResetEl = createButton('Clear all', () => {
+      me.sideBarFilterCountEl = createElement('span', '', me.grid.lang.filterBy);
+      me.sideBarFilterResetEl = createButton(me.grid.lang.clearAll, () => {
         me.sideBarFilterDrafts.clear();
         me.grid.clearFilter();
         me.syncSideBarFilters();
       });
       summaryEl.append(me.sideBarFilterCountEl, me.sideBarFilterResetEl);
       const listEl = div([SIDE_GROUP_LIST, SIDE_FILTER_LIST]);
-      const picker = me.createSideBarColumnPicker('Add filter', () => me.getSideBarFilterColumns(), column => {
+      const picker = me.createSideBarColumnPicker(me.grid.lang.addFilter, () => me.getSideBarFilterColumns(), column => {
         const id = me.grid.createFilterConditionId();
         me.sideBarFilterDrafts.set(id, column.id);
         me.syncSideBarFilters();
@@ -13857,7 +13967,7 @@ Fancy.copyText = (text) => {
       const nameEl = createElement('span', SIDE_GROUP_NAME, getColumnTitle(column));
       const indicatorEl = span(SIDE_FILTER_INDICATOR);
       indicatorEl.append(createIcon('filters'));
-      const removeButtonEl = createButton('Remove ' + getColumnTitle(column), () => {
+      const removeButtonEl = createButton(me.grid.getLangText('remove', { column: getColumnTitle(column) }), () => {
         me.sideBarFilterDrafts.delete(id);
         me.grid.removeFilterCondition(id);
         me.syncSideBarFilters();
@@ -13933,8 +14043,8 @@ Fancy.copyText = (text) => {
         onChange: (value, sign) => me.applySideBarNativeFilter(entry, value, sign),
         onChangeValues: (value, sign) => me.applySideBarNativeFilter(entry, value, sign)
       });
-      entry.field.input.setAttribute('aria-label', 'Filter value for ' + getColumnTitle(column));
-      entry.field.input.placeholder = 'Filter...';
+      entry.field.input.setAttribute('aria-label', me.grid.getLangText('filterValueFor', { column: getColumnTitle(column) }));
+      entry.field.input.placeholder = me.grid.lang.filterPlaceholder;
       entry.field.setFilterState(current);
       entry.signature = me.getSideBarFilterSignature(current);
     },
@@ -13948,7 +14058,7 @@ Fancy.copyText = (text) => {
         try {
           new RegExp(String(value));
         } catch (error){
-          entry.field.input.setCustomValidity('Invalid regular expression');
+          entry.field.input.setCustomValidity(me.grid.lang.invalidRegularExpression);
           return;
         }
       }
@@ -14007,7 +14117,7 @@ Fancy.copyText = (text) => {
           entry.signature = signature;
         }
       }
-      me.sideBarFilterCountEl.textContent = 'Filter by';
+      me.sideBarFilterCountEl.textContent = me.grid.lang.filterBy;
       me.sideBarFilterResetEl.disabled = !active.size && !me.sideBarFilterDrafts.size;
       me.sideBarFilterPicker.sync();
       me.positionSideBarPopover();
@@ -14215,7 +14325,6 @@ Fancy.copyText = (text) => {
     plus: 'M12 5v14M5 12h14',
     refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
     download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-    close: 'M6 6l12 12M18 6 6 18',
     search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6'
   };
   const createBarIcon = name => {
@@ -14292,6 +14401,7 @@ Fancy.copyText = (text) => {
     });
     return result;
   };
+  Fancy.hasRowGroupBarItem = config => Fancy.normalizeBars(config).some(bar => bar.items.some(item => getBarItemType(item) === 'rowGroupBar'));
   Fancy.hasGroupTools = config => Fancy.normalizeSideBars(config.sideBar).some(s => (s.panels || availableTools).includes('groups')) ||
     Fancy.normalizeBars(config).some(bar => bar.items.some(item => ['groups', 'rowGroupBar'].includes(getBarItemType(item))));
 
@@ -14398,7 +14508,7 @@ Fancy.copyText = (text) => {
       me.toolHost = null;
       me.el.replaceChildren();
       me.items = new Map();
-      const toolTypes = [...new Set(me.definitions.map(getBarItemType).filter(type => availableTools.includes(type) && (type !== 'groups' || grid.rowGroupBar)))];
+      const toolTypes = [...new Set(me.definitions.map(getBarItemType).filter(type => availableTools.includes(type)))];
       if(toolTypes.length) me.toolHost = new Fancy.ToolPanelHost(grid, {
         position: 'top',
         panels: toolTypes,
@@ -14422,6 +14532,7 @@ Fancy.copyText = (text) => {
             if(config.text){
               item.textEl = controlEl.querySelector(`.${SIDE_TAB_LABEL}`);
               item.textEl.textContent = config.text;
+              controlEl.title = config.text;
             }
           }
         } else if(type === 'separator' || type === 'spacer'){
@@ -14435,11 +14546,11 @@ Fancy.copyText = (text) => {
         } else if(type === 'search'){
           const inputEl = input(BAR_INPUT);
           inputEl.type = 'search';
-          inputEl.placeholder = config.placeholder || 'Find...';
-          inputEl.setAttribute('aria-label', config.placeholder || 'Find in visible rows');
-          const findButtonEl = createButton('Next');
+          inputEl.placeholder = config.placeholder || grid.lang.find;
+          inputEl.setAttribute('aria-label', config.placeholder || grid.lang.findInVisibleRows);
+          const findButtonEl = createButton(grid.lang.next);
           item.findButton = findButtonEl;
-          findButtonEl.title = 'Find next matching row';
+          findButtonEl.title = grid.lang.findNext;
           const statusEl = span(BAR_SEARCH_STATUS);
           statusEl.setAttribute('role', 'status');
           item.control = inputEl;
@@ -14491,7 +14602,7 @@ Fancy.copyText = (text) => {
         } else {
           const controlEl = createButton('');
           if(config.icon) controlEl.append(createBarIcon(config.icon));
-          const labelEl = createElement('span', '', config.text || (config.icon ? '' : type === 'button' ? 'Button' : type));
+          const labelEl = createElement('span', '', config.text || (config.icon ? '' : type === 'button' ? grid.lang.button : type === 'toggle' ? grid.lang.toggle : type));
           if(config.text || !config.icon) controlEl.append(labelEl);
           item.textEl = labelEl;
           if(config.tooltip || config.text){
@@ -14562,10 +14673,10 @@ Fancy.copyText = (text) => {
         grid.removeNotNeededRows();
         item.lastQuery = query;
         item.lastIndex = index;
-        statusEl.textContent = 'Row ' + (index + 1);
+        statusEl.textContent = grid.getLangText('rowNumber', { number: index + 1 });
         return;
       }
-      statusEl.textContent = 'No matches';
+      statusEl.textContent = grid.lang.noMatches;
     }
     refresh(){
       const me = this;
@@ -14576,10 +14687,12 @@ Fancy.copyText = (text) => {
       const displayed = store.getDisplayedDataTotal();
       me.items?.forEach(item => {
         if(item.type === 'rowCount'){
-          item.textEl.textContent = (displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()) + ' rows';
+          item.textEl.textContent = me.grid.getLangText('rowCount', {
+            count: displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()
+          });
         } else if(item.type === 'selectionCount'){
           const selected = store.rowGroups.length ? me.grid.getSelection().length : store.selectedItemsMap.size;
-          item.textEl.textContent = selected.toLocaleString() + ' selected';
+          item.textEl.textContent = me.grid.getLangText('selectionCount', { count: selected.toLocaleString() });
         }
       });
       me.toolHost?.updateSideBarBadges();
@@ -14649,7 +14762,22 @@ Fancy.copyText = (text) => {
       middle.append(left, host, right);
       shell.append(top, middle);
       me.containerEl.append(shell);
+      if(sideBars.length){
+        shell.style.setProperty('--fg-docks-min-width', sideBars.length * 35 + 'px');
+        me.updateBarsLayout();
+      }
       for(const config of bars) me.barInstances.set(config.id, new Bar(me, config, me.barLayout[config.position]));
+    },
+    updateBarsLayout(){
+      const me = this;
+
+      if(!me.sideBarHostEl || !me.sideBar) return;
+      const pinnedWidth = me.columns.reduce((width, column) => {
+        return width + (!column.hidden && column.pinned ? column.width : 0);
+      }, 0);
+      // Leave space for the pinned regions, scrollbar and a usable center.
+      const minWidth = pinnedWidth ? Math.max(70, pinnedWidth + (me.scroller?.scrollBarWidth || 17) + 52) : 70;
+      me.sideBarEl.style.setProperty('--fg-grid-min-width', Math.ceil(minWidth) + 'px');
     },
     mountRowGroupBar(){
       const me = this;
