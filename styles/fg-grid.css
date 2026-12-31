@@ -419,7 +419,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  z-index: 101000 !important;
+  z-index: 300 !important;
 }
 
 .fg-field {
@@ -487,6 +487,13 @@
   svg {
     color: var(--svg-combo-button-color);
   }
+}
+
+.fg-field-combo-container,
+.fg-filter-field-list,
+.fg-field-combo-list,
+.fg-columns-menu {
+  z-index: 2000;
 }
 
 .fg-field-combo-list {
@@ -839,12 +846,12 @@
   .fg-cell-active {
     background: var(--grid-cell-active-bg);
     box-shadow: 0 0 0 2px var(--grid-cell-active-box-shadow-color);
-    z-index: 100000 !important;
+    z-index: 100 !important;
   }
 }
 
 :not(.fg-editing) .fg-cell-active-row {
-  z-index: 100000 !important;
+  z-index: 100 !important;
 }
 
 .fg-show-active-row {
@@ -1087,7 +1094,7 @@
   width: 100%;
   height: 100%;
   background: rgba(77, 77, 77, 0.1);
-  z-index: 100;
+  z-index: 1000;
 }
 
 @keyframes fg-animation-loading {
@@ -1273,7 +1280,7 @@
   position: absolute;
   left: -1000px;
   top: -1000px;
-  z-index: 10000;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1334,7 +1341,6 @@
 }
 
 .fg-columns-menu {
-  z-index: 1;
   opacity: 0;
   transition: opacity 0.2s;
 

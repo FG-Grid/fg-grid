@@ -5,7 +5,7 @@ let Grid$200;
 if(!IS_SERVER) {        
         
 const Fancy$1 = {
-  version: '2.0.5',
+  version: '2.0.7',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -3353,7 +3353,7 @@ Fancy.copyText = (text) => {
         v.style.top = g.enabled ? '0px' : '';
         v.style.bottom = g.enabled ? '0px' : '';
         v.style.width = g.enabled ? g.gutter + 'px' : '';
-        v.style.zIndex = g.enabled ? '101001' : '';
+        v.style.zIndex = g.enabled ? '400' : '';
         v.style.backgroundColor = g.enabled ? 'var(--grid-body-bg)' : '';
       }
 
@@ -5657,7 +5657,8 @@ Fancy.copyText = (text) => {
       const addRule = (column, x) => {
         const id = CSS.escape(String(column.id));
         const select = root + ' :is(.fg-header-cell,.fg-filter-bar-cell,.fg-cell,.fg-row-group-cell)[col-id="' + id + '"]';
-        rules += select + ' {translate: calc(var(--fg-pin-scroll, 0px) + ' + (x - column.left) + 'px) 0; z-index: 100001 !important;}';
+        rules += select + ' {translate: calc(var(--fg-pin-scroll, 0px) + ' + (x - column.left) + 'px) 0; z-index: 200 !important;}';
+        rules += select + '.fg-cell-active{z-index: 250 !important;}';
         rules += select + ':is(.fg-header-cell,.fg-filter-bar-cell){background-color: var(--grid-header-bg);}';
         rules += select + ':is(.fg-cell,.fg-row-group-cell):not(.fg-cell-selected):not(.fg-cell-active){background-color: inherit;}';
 
@@ -5751,7 +5752,7 @@ Fancy.copyText = (text) => {
             width: '1px',
             pointerEvents: 'none',
             backgroundColor: 'var(--grid-border-color)',
-            zIndex: '101002'
+            zIndex: '500'
           });
           line.setAttribute('aria-hidden', 'true');
           me.gridEl.appendChild(line);
@@ -6460,7 +6461,7 @@ Fancy.copyText = (text) => {
       const anchor = column.elMenu;
       if(!anchor?.isConnected) return;
       const el = div([COLUMNS_MENU, 'fg-theme-' + me.theme], {
-        position: 'fixed', zIndex: '1000100', top: '0px', left: '0px',
+        position: 'fixed', top: '0px', left: '0px',
         maxWidth: 'calc(100vw - 8px)'
       });
 
@@ -10181,7 +10182,7 @@ Fancy.copyText = (text) => {
       }
     },
     createDragColumnCellEl(column){
-      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme], {zIndex: '101003', pointerEvents: 'none'});
+      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme], { pointerEvents: 'none' });
 
       const textEl = span();
       textEl.innerHTML = column.title;
@@ -10291,7 +10292,7 @@ Fancy.copyText = (text) => {
           position: 'absolute', pointerEvents: 'none',
           backgroundColor: 'rgba(80, 125, 185, 0.12)',
           boxShadow: 'inset 0 0 0 1px rgba(80, 125, 185, 0.85)',
-          zIndex: '101002'
+          zIndex: '500'
         });
         el.setAttribute('aria-hidden', 'true');
         this.gridEl.appendChild(el);

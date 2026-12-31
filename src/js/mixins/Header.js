@@ -547,7 +547,7 @@
       const anchor = column.elMenu;
       if(!anchor?.isConnected) return;
       const el = div([COLUMNS_MENU, 'fg-theme-' + me.theme], {
-        position: 'fixed', zIndex: '1000100', top: '0px', left: '0px',
+        position: 'fixed', top: '0px', left: '0px',
         maxWidth: 'calc(100vw - 8px)'
       });
 

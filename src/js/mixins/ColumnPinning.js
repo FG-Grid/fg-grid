@@ -252,7 +252,8 @@
       const addRule = (column, x) => {
         const id = CSS.escape(String(column.id));
         const select = root + ' :is(.fg-header-cell,.fg-filter-bar-cell,.fg-cell,.fg-row-group-cell)[col-id="' + id + '"]';
-        rules += select + ' {translate: calc(var(--fg-pin-scroll, 0px) + ' + (x - column.left) + 'px) 0; z-index: 100001 !important;}';
+        rules += select + ' {translate: calc(var(--fg-pin-scroll, 0px) + ' + (x - column.left) + 'px) 0; z-index: 200 !important;}';
+        rules += select + '.fg-cell-active{z-index: 250 !important;}';
         rules += select + ':is(.fg-header-cell,.fg-filter-bar-cell){background-color: var(--grid-header-bg);}';
         rules += select + ':is(.fg-cell,.fg-row-group-cell):not(.fg-cell-selected):not(.fg-cell-active){background-color: inherit;}';
 
@@ -346,7 +347,7 @@
             width: '1px',
             pointerEvents: 'none',
             backgroundColor: 'var(--grid-border-color)',
-            zIndex: '101002'
+            zIndex: '500'
           });
           line.setAttribute('aria-hidden', 'true');
           me.gridEl.appendChild(line);

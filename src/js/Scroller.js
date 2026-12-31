@@ -260,7 +260,7 @@
         v.style.top = g.enabled ? '0px' : '';
         v.style.bottom = g.enabled ? '0px' : '';
         v.style.width = g.enabled ? g.gutter + 'px' : '';
-        v.style.zIndex = g.enabled ? '101001' : '';
+        v.style.zIndex = g.enabled ? '400' : '';
         v.style.backgroundColor = g.enabled ? 'var(--grid-body-bg)' : '';
       }
 

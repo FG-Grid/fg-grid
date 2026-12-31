@@ -108,7 +108,7 @@
       }
     },
     createDragColumnCellEl(column){
-      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme], {zIndex: '101003', pointerEvents: 'none'});
+      const cell = div([FAKE_COLUMN_CELL_DRAGGING, 'fg-theme-' + this.theme], { pointerEvents: 'none' });
 
       const textEl = span();
       textEl.innerHTML = column.title;
@@ -218,7 +218,7 @@
           position: 'absolute', pointerEvents: 'none',
           backgroundColor: 'rgba(80, 125, 185, 0.12)',
           boxShadow: 'inset 0 0 0 1px rgba(80, 125, 185, 0.85)',
-          zIndex: '101002'
+          zIndex: '500'
         });
         el.setAttribute('aria-hidden', 'true');
         this.gridEl.appendChild(el);
