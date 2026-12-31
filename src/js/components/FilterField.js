@@ -16,7 +16,8 @@
     FILTER_FIELD_COMBO_CONTAINER,
     INPUT_CHECKBOX,
     BBAR,
-    BUTTON
+    BUTTON,
+    SIDE_FILTER_POPUP
   } = Fancy.cls;
 
   const FancyIconSignPaths = {
@@ -168,23 +169,26 @@
     uns(){
       this.abortController.abort();
     }
-    destroy() {
+    destroy(){
       const me = this;
 
+      me.destroyed = true;
       me.uns();
-      me.destroyComboList();
+      me.closePopups();
       me.el.remove();
     }
-    signClick(e) {
+    signClick(e){
       const me = this;
 
+      if(me.destroyed) return;
       if(!me.column.type){
         console.warn('FG-Grid: To use column header filter, column type should be set');
         return;
       }
 
-      if (!me.elComboList) {
+      if(!me.elComboList?.isConnected){
         requestAnimationFrame(() => {
+          if(me.destroyed || !me.el.isConnected) return;
           me.hideAllOpenedComboList();
           me.showComboList();
         });
@@ -192,11 +196,12 @@
         me.destroyComboList();
       }
     }
-    buttonClick() {
+    buttonClick(){
       const me = this;
 
-      if (!me.elComboButtonList) {
+      if(!me.elComboButtonList?.isConnected){
         requestAnimationFrame(() => {
+          if(me.destroyed || !me.el.isConnected) return;
           me.hideAllOpenedComboList();
           me.showComboButtonList();
         });
@@ -204,8 +209,9 @@
         me.destroyComboButtonList();
       }
     }
-    showComboButtonList() {
+    showComboButtonList(){
       const me = this;
+
       const elRect = me.el.getBoundingClientRect();
       let top = elRect.top + window.scrollY - 1 + elRect.height;
       let left = elRect.left + window.scrollX;
@@ -225,26 +231,21 @@
         position: 'static'
       });
 
-      me.itemsMap = new Map();
-
-      if(me.items === undefined){
-        me.generateItems();
-      }
-
-      comboEl.innerHTML = me.items.map(item => {
-        const hidden = item.hidden;
-        const innerHTML = [
-          `<div value="${item.value}" class="${FIELD_COMBO_LIST_ITEM} ${hidden? 'HIDDEN' : ''}">`
-        ];
-
-        me.itemsMap.set(String(item.text), item);
-
-        innerHTML.push(`<input class="${INPUT_CHECKBOX}" type="checkbox" ${item.checked === false? '' : 'checked'}>`);
-        innerHTML.push(`<div class="${FIELD_COMBO_LIST_ITEM_TEXT}">${item.text || '&nbsp;'}</div>`);
-        innerHTML.push('</div>');
-
-        return innerHTML.join('');
-      }).join('');
+      if(me.items === undefined) me.generateItems();
+      const fragment = document.createDocumentFragment();
+      me.items.forEach(item => {
+        const itemEl = div(FIELD_COMBO_LIST_ITEM);
+        itemEl.$filterItem = item;
+        itemEl.setAttribute('value', String(item.value));
+        if(item.hidden) itemEl.style.display = 'none';
+        const check = checkbox(INPUT_CHECKBOX);
+        check.checked = item.checked !== false;
+        const text = div(FIELD_COMBO_LIST_ITEM_TEXT);
+        text.textContent = String(item.text ?? '');
+        itemEl.append(check, text);
+        fragment.append(itemEl);
+      });
+      comboEl.append(fragment);
 
       const searchField = input(FILTER_FIELD_INPUT, {});
       searchField.setAttribute('placeholder', me.lang.search);
@@ -257,7 +258,7 @@
         justifyContent: 'flex-end'
       });
 
-      const selectButtonEl = div(BUTTON,{
+      const selectButtonEl = div(BUTTON, {
         marginRight: '3px',
         display: 'flex',
         gap: '3px',
@@ -292,49 +293,72 @@
 
       document.body.appendChild(containerEl);
       me.elComboButtonList = containerEl;
-      me.onDocMouseDownFn = me.onDocMouseDown.bind(this);
+      me.registerPopup(containerEl);
+    }
+    registerPopup(el){
+      const me = this;
 
+      el.$filterFieldOwner = me;
+      me.onDocMouseDownFn ||= me.onDocMouseDown.bind(me);
       document.addEventListener('mousedown', me.onDocMouseDownFn);
+      if(!me.sideBar) return;
+      el.classList.add(SIDE_FILTER_POPUP);
+      el.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if(event.key === 'Escape') me.closePopups();
+      });
+      const rect = el.getBoundingClientRect();
+      const anchor = me.el.getBoundingClientRect();
+      el.style.left = Math.max(window.scrollX + 4, Math.min(window.scrollX + anchor.left, window.scrollX + window.innerWidth - rect.width - 4)) + 'px';
+      if(rect.bottom > window.innerHeight - 4 && anchor.top > rect.height){
+        el.style.top = (window.scrollY + anchor.top - rect.height + 1) + 'px';
+      }
     }
     hideAllOpenedComboList(){
-      document.body.querySelectorAll(`.${FILTER_FIELD_LIST}`).forEach(el => {
-        el.remove();
+      document.body.querySelectorAll(`.${FILTER_FIELD_LIST},.${FILTER_FIELD_COMBO_CONTAINER}`).forEach(el => {
+        if(el.$filterFieldOwner) el.$filterFieldOwner.closePopups();
+        else el.remove();
       });
+    }
+    closePopups(){
+      const me = this;
 
-      document.body.querySelectorAll(`.${FILTER_FIELD_COMBO_CONTAINER}`).forEach(el => {
-        el.remove();
-      });
-
-      delete this.elComboList;
-      delete this.elComboButtonList;
+      me.destroyComboList();
+      me.destroyComboButtonList();
+      if(me.onDocMouseDownFn) document.removeEventListener('mousedown', me.onDocMouseDownFn);
     }
     destroyComboButtonList(){
       this.elComboButtonList?.remove();
       delete this.elComboButtonList;
+      if(!this.elComboList && this.onDocMouseDownFn) document.removeEventListener('mousedown', this.onDocMouseDownFn);
     }
     #onFocus(event){
       const me = this;
 
       me.onFocus?.();
     }
-    onInput(event) {
+    onInput(event){
       const me = this;
+
+      if(me.destroyed) return;
       const sign = me.sign || me.defaultSign;
       const value = event.target.value;
 
       !me.preventFire && me.onChange?.(value, sign, me.column, me.signWasChanged);
       delete me.signWasChanged;
     }
-    destroyComboList() {
+    destroyComboList(){
       this.elComboList?.remove();
       delete this.elComboList;
+      if(!this.elComboButtonList && this.onDocMouseDownFn) document.removeEventListener('mousedown', this.onDocMouseDownFn);
     }
-    showComboList() {
+    showComboList(){
       const me = this;
+
       const elRect = me.el.getBoundingClientRect();
       const elSignRect = me.elSign.getBoundingClientRect();
       const top = elSignRect.top + window.scrollY - 1 + elSignRect.height;
-      const left = elSignRect.left;
+      const left = elSignRect.left + window.scrollX;
       let width = elRect.width;
 
       if(width < me.minListWidth){
@@ -370,7 +394,7 @@
 
         innerHTML.push('<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align: middle; fill: currentcolor;">');
 
-        switch (sign) {
+        switch(sign){
           case 'Clear':
           case 'Contains':
           case 'Not Contains':
@@ -419,11 +443,7 @@
       el.addEventListener('click', me.onListClick.bind(this));
       document.body.appendChild(el);
       me.elComboList = el;
-      me.onDocMouseDownFn = me.onDocMouseDown.bind(this);
-
-      document.addEventListener('mousedown', me.onDocMouseDownFn, {
-        once: true
-      });
+      me.registerPopup(el);
     }
     onDocMouseDown(e) {
       const me = this;
@@ -447,14 +467,14 @@
       }
 
       const itemEl = e.target.closest(`.${FIELD_COMBO_LIST_ITEM}`);
-      const textEl = itemEl.querySelector(`.${FIELD_COMBO_LIST_ITEM_TEXT}`);
+      if(!itemEl) return;
       const input = itemEl.querySelector('input');
 
       if(e.target.classList.contains(FIELD_COMBO_LIST_ITEM)){
         input.checked = !input.checked;
       }
 
-      const item = me.itemsMap.get(textEl.innerHTML);
+      const item = itemEl.$filterItem;
       item.checked = input.checked;
 
       me.updateSelectAllCheckBox();
@@ -468,21 +488,24 @@
         me.input.value = '';
         values = [];
       } else {
-        const keysAsString = [ ...checkedMap.keys() ].join(',');
+        const keysAsString = [...checkedMap.keys()].join(',');
 
         me.input.value = `(${checkedMap.size}) ${keysAsString}`;
       }
 
       me.onChangeValues(values, '=', me.column);
     }
-    onListClick(e) {
+    onListClick(e){
       const me = this;
+
       const itemEl = e.target.closest(`.${FILTER_FIELD_LIST_ITEM}`);
+      if(!itemEl) return;
       let sign = itemEl.getAttribute('sign');
+      const wasList = me.$replacedSign === 'List' || me.sign === 'in';
 
       me.destroyComboList();
 
-      switch(sign) {
+      switch(sign){
         case 'T':
           sign = 'Contains';
           me.$replacedSign = 'T';
@@ -497,6 +520,14 @@
           break;
         default:
           delete me.$replacedSign;
+          if(wasList && sign !== 'List'){
+            if(Array.isArray(me.column.filters?.value)) delete me.column.filters.value;
+            me.items?.forEach(item => {
+              item.checked = true;
+              delete item.hidden;
+            });
+            me.sign = 'in';
+          }
           if(me.setSign(sign) !== false){
             me.setValue('');
           }
@@ -522,6 +553,30 @@
       fire && me.onChange?.(value, sign, me.column, me.signWasChanged);
       delete me.signWasChanged;
     }
+    setFilterState(filter){
+      const me = this;
+
+      const sign = filter?.sign || '=';
+      const value = filter?.value ?? '';
+      me.sign = sign;
+      delete me.$replacedSign;
+      if(Array.isArray(value)){
+        me.$replacedSign = 'List';
+        me.input.value = value.length ? '(' + value.length + ') ' + value.join(', ') : '';
+      } else if(me.column.type === 'boolean' && (value === true || value === false || value === 'true' || value === 'false')){
+        me.$replacedSign = value === true || value === 'true' ? 'T' : 'F';
+        me.input.value = me.$replacedSign === 'T' ? me.lang.sign.t : me.lang.sign.f;
+      } else me.input.value = value;
+      me.updateUI(FancySignText[sign] || 'Contains');
+      delete me.signWasChanged;
+      if(me.items){
+        const selected = Array.isArray(value) ? new Set(value.map(v => String(v).toLocaleLowerCase())) : null;
+        me.items.forEach(item => {
+          item.checked = selected ? selected.has(String(item.value).toLocaleLowerCase()) : true;
+          delete item.hidden;
+        });
+      }
+    }
     clearValue(preventFire = false) {
       const me = this;
 
@@ -530,8 +585,9 @@
       me.setSign('Clear');
       delete me.preventFire;
     }
-    setSign(sign) {
+    setSign(sign){
       const me = this;
+
       const prevSign = me.sign;
 
       if(prevSign === FancyTextSign[sign] && sign !== 'Clear' && me.column.type !== 'boolean'){
@@ -546,7 +602,7 @@
       if(prevSign !== me.sign){
         if(Array.isArray(me.column.filters?.value)){
           delete me.column.filters.value;
-          me.items.forEach(item => {
+          me.items?.forEach(item => {
             delete item.checked;
           });
         }
@@ -654,11 +710,13 @@
     }
     onInputKeyDown(event){
       const me = this;
+
+      if(!me.elComboButtonList || me.destroyed) return;
       const value = String(event.target.value).toLocaleLowerCase();
       const hiddenMap = new Map();
 
       me.items.forEach(item => {
-        if(!String(item.text).toLocaleLowerCase().includes(value)) {
+        if(!String(item.text).toLocaleLowerCase().includes(value)){
           item.hidden = true;
           hiddenMap.set(String(item.text), true);
         } else {
@@ -667,7 +725,7 @@
       });
 
       me.elComboButtonList.querySelectorAll(`.${FIELD_COMBO_LIST_ITEM_TEXT}`).forEach(item => {
-        const value = item.innerHTML;
+        const value = item.textContent;
         item.parentElement.style.display = hiddenMap.has(value) ? 'none' : '';
       });
 
@@ -675,24 +733,25 @@
     }
     onButtonSelectAllClick(e){
       const me = this;
+
       const selectCheckBox = me.selectCheckBox;
       const isCheckBox = e.target.classList.contains(INPUT_CHECKBOX);
       const newValue = isCheckBox ? selectCheckBox.checked : !selectCheckBox.checked;
       selectCheckBox.checked = newValue;
       me.selectCheckBox.indeterminate = false;
-      const changedItemsMap = {};
+      const changedItemsMap = new Set();
 
       me.items.forEach(item => {
         if(!item.hidden){
           item.checked = newValue;
-          changedItemsMap[item.value] = true;
+          changedItemsMap.add(String(item.value));
         }
       });
 
       me.elComboButtonList.querySelectorAll('input').forEach(item => {
         const parent = item.parentElement;
         const value = parent.getAttribute('value');
-        if(changedItemsMap[value] === true){
+        if(changedItemsMap.has(value)){
           item.checked = newValue;
         }
       });
@@ -708,7 +767,7 @@
         me.input.value = '';
         me.onChangeValues([], '=', me.column);
       } else {
-        const keysAsString = [ ...checkedMap.keys() ].join(',');
+        const keysAsString = [...checkedMap.keys()].join(',');
 
         me.input.value = `(${checkedMap.size}) ${keysAsString}`;
         me.onChangeValues(values, '=', me.column);
@@ -796,6 +855,7 @@
     }
     getVisibleCheckedUncheckedMap(){
       const me = this;
+
       const checkedMap = new Map();
       const uncheckedMap = new Map();
 
@@ -805,43 +865,38 @@
         }
 
         if(item.checked === false){
-          uncheckedMap.set(item.text, true);
+          uncheckedMap.set(item.value, true);
         } else {
-          checkedMap.set(item.text, true);
+          checkedMap.set(item.value, true);
         }
       });
 
       return {
         checkedMap,
         uncheckedMap
-      }
+      };
     }
     getCheckedUncheckedMap(){
       const me = this;
+
       const checkedMap = new Map();
       const uncheckedMap = new Map();
 
       me.items.forEach(item => {
         if(item.checked === false){
-          uncheckedMap.set(item.text, true);
+          uncheckedMap.set(item.value, true);
         } else {
-          checkedMap.set(item.text, true);
+          checkedMap.set(item.value, true);
         }
       });
 
       return {
         checkedMap,
         uncheckedMap
-      }
+      };
     }
     getCheckedValues(){
-      const {
-        checkedMap
-      } = this.getCheckedUncheckedMap();
-
-      const values = Array.from(checkedMap.keys());
-
-      return values;
+      return this.items.filter(item => item.checked !== false).map(item => item.value);
     }
   }
 

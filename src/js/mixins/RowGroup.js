@@ -230,8 +230,171 @@
         });
       });
     },
+    getRowGroups(){
+      return [...this.store.rowGroups];
+    },
+    setRowGroups(indices){
+      const me = this;
+
+      if(!me.rowGroupBarEl || !Array.isArray(indices) || me.grouping || me.columnDragging) return false;
+      const next = [...new Set(indices)];
+      const candidates = next.map(index => me.getColumn(index));
+      if(candidates.some(column => !column || column.index === undefined || column.$isRowGroupColumn || column.type === 'order' || column.rowGroupable === false || column.getter)) return false;
+      const previous = me.store.rowGroups.slice();
+      if(previous.length === next.length && previous.every((index, i) => index === next[i])) return true;
+      const nextSet = new Set(next),
+        previousSet = new Set(previous);
+      const visibility = me.$rowGroupVisibilityBeforeGroup ||= new Map();
+      const projectedVisible = me.columns.some(column => {
+        if(column.$isRowGroupColumn || nextSet.has(column.index)) return false;
+        if(column.type === 'order' && me.rowGroupType !== 'column' && next.length) return false;
+        return previousSet.has(column.index) ? !visibility.get(column.index) : !column.hidden;
+      });
+      if(!projectedVisible && (me.rowGroupType !== 'column' || !next.length)) return false;
+
+      // If the set is unchanged, only the hierarchy and GroupBar order change.
+      // Keep headers, filter fields, scroll position and bar nodes intact.
+      if(previous.length === next.length && next.every(index => previousSet.has(index))){
+        me.beforeGrouping();
+        candidates.forEach((column, index) => column.rowGroupOrder = index);
+        me.syncRowGroupBarOrder(candidates);
+        me.reConfigRowGroups();
+        return true;
+      }
+
+      // The grouping engine remains the original Store. Rebuild only the visible grid
+      // DOM when the generated group column or the hidden-column set changes.
+      me.beforeGrouping();
+      me.destroyHeaderCellMenuList();
+      me.terminateVisibleRows();
+      me.columns.forEach(column => {
+        column.filterField?.destroy();
+        me.clearColumFromLinks(column);
+      });
+      me.headerInnerContainerEl.replaceChildren();
+      me.filterBarInnerContainerEl?.replaceChildren();
+      if(me.nestedHeaderContainerEl){
+        me.nestedHeaderContainerEl.replaceChildren();
+        me.nestedHeaderCells = new Map();
+      }
+
+      previous.forEach(index => {
+        if(nextSet.has(index)) return;
+        const column = me.getColumn(index);
+        if(!column) return;
+        column.hidden = !!visibility.get(index);
+        delete column.rowGroup;
+        delete column.rowGroupOrder;
+        visibility.delete(index);
+      });
+      candidates.forEach((column, index) => {
+        if(!previousSet.has(column.index)) visibility.set(column.index, !!column.hidden);
+        column.hidden = true;
+        column.rowGroup = true;
+        column.rowGroupOrder = index;
+      });
+
+      if(me.rowGroupType === 'column'){
+        const generated = me.$rowGroupColumn;
+        if(generated){
+          const index = me.columns.indexOf(generated);
+          if(next.length) generated.hidden = false;
+          if(next.length && index === -1){
+            const at = me.columns[0]?.type === 'order' ? 1 : 0;
+            generated.hidden = false;
+            me.columns.splice(at, 0, generated);
+            me.columnIdsMap.set(generated.id, generated);
+          } else if(!next.length && index !== -1){
+            me.columns.splice(index, 1);
+            me.columnIdsMap.delete(generated.id);
+          }
+        }
+      } else if(me.columnOrder){
+        me.columnOrder.hidden = !!next.length;
+      }
+
+      me.syncRowGroupBarOrder(candidates);
+      me.gridEl.classList.toggle(Fancy.cls.ROW_GROUPING, !!next.length);
+      me.store.aggregations = me.columns.filter(column => column.agFn && column.index !== undefined).map(column => ({
+        index: column.index,
+        fn: column.agFn
+      }));
+
+      me.columns = me.orderPinnedColumns(me.columns);
+      me.reSetColumnsIdIndexMap();
+      if(me.flexAmount) me.calcFlexColumns();
+      me.reCalcColumnsPositions();
+      const scroller = me.scroller;
+      const oldLeft = scroller.scrollLeft;
+      me.updateWidth();
+      const geometry = me.getPinnedGeometry();
+      scroller.horizontalScrollContainerEl.scrollLeft = oldLeft;
+      scroller.scrollLeft = scroller.horizontalScrollContainerEl.scrollLeft;
+      me.headerEl.scrollLeft = scroller.scrollLeft;
+      me.bodyInnerEl.scrollLeft = scroller.scrollLeft;
+      if(me.filterBarEl) me.filterBarEl.scrollLeft = scroller.scrollLeft;
+      scroller.calcViewRange();
+      me.updatePinnedLayout(geometry);
+      me.renderVisibleHeaderCells();
+      if(me.filterBar) me.renderVisibleFilterBarCells();
+      me.updatePinnedHeaderControls();
+      me.reConfigRowGroups();
+      return true;
+    },
+    syncRowGroupBarOrder(columns){
+      const me = this;
+
+      const oldItems = new Map((me.rowGroupBarItemColumns || []).map((column, i) => [column.index, me.rowGroupBarItems[i]]));
+      const first = new Map();
+      oldItems.forEach((item, index) => {
+        first.set(index, item.getBoundingClientRect().left);
+        item.$groupOrderAnimation?.cancel();
+      });
+      const keep = new Set(columns.map(column => column.index));
+      oldItems.forEach((item, index) => {
+        if(!keep.has(index)) item.remove();
+      });
+      me.rowGroupBarItems = [];
+      me.rowGroupBarItemColumns = [];
+      columns.forEach((column, position) => {
+        const item = oldItems.get(column.index) || me.generateRowGroupBarItemEl(column);
+        if(me.rowGroupBarSeparator){
+          const selector = '.' + Fancy.cls.SVG_CHEVRON_RIGHT;
+          const separator = item.querySelector(selector);
+          if(position === 0) separator?.remove();
+          else if(!separator){
+            const el = Fancy.span([Fancy.cls.SVG_ITEM, Fancy.cls.SVG_CHEVRON_RIGHT]);
+            el.innerHTML = Fancy.svg.chevronRight;
+            item.prepend(el);
+          }
+        }
+        me.rowGroupBarItems.push(item);
+        me.rowGroupBarItemColumns.push(column);
+        me.rowGroupBarEl.appendChild(item);
+      });
+      me.reSetRowGroupOrderIndex();
+      delete me.activeRowGroupBarItemEl;
+      me.rowGroupBarEmptyTextEl.style.setProperty('display', columns.length ? 'none' : '');
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        columns.forEach((column, index) => {
+          const item = me.rowGroupBarItems[index];
+          const delta = first.get(column.index) - item.getBoundingClientRect().left;
+          if(Number.isFinite(delta) && delta && item.animate){
+            item.$groupOrderAnimation = item.animate([{
+              transform: 'translateX(' + delta + 'px)'
+            }, {
+              transform: 'translateX(0)'
+            }], {
+              duration: 210,
+              easing: 'cubic-bezier(.2,.8,.2,1)'
+            });
+          }
+        });
+      }
+    },
     reConfigRowGroups(){
       const me = this;
+
       const store = me.store;
       const scroller = me.scroller;
       let rowGroups = [];

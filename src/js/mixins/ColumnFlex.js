@@ -17,7 +17,7 @@
       let columnsWidthWithoutFlex = 0;
 
       if(width === undefined){
-        const rect = me.containerEl.getBoundingClientRect();
+        const rect = (me.sideBarHostEl || me.containerEl).getBoundingClientRect();
         width = rect.width;
       }
 

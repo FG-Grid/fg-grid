@@ -3,6 +3,46 @@
    * @mixin StoreMixinFilter
    */
   const StoreMixinFilter = {
+    createFilterConditionId(){
+      const me = this;
+
+      let id;
+      do {
+        me.filterConditionSeed = (me.filterConditionSeed || 0) + 1;
+        id = 'fg-condition-' + me.filterConditionSeed;
+      } while(me.filters.some(filter => filter.id === id));
+      return id;
+    },
+    getFilterConditions(){
+      const me = this;
+
+      me.filters.forEach(filter => {
+        if(!filter.id) filter.id = me.createFilterConditionId();
+      });
+      return me.filters.map(filter => ({
+        ...filter,
+        value: Array.isArray(filter.value) ? [...filter.value] : filter.value
+      }));
+    },
+    applyFilterConditions(conditions){
+      const me = this;
+
+      me.filters = conditions;
+      delete me.prevFilterColumn;
+      if(me.rowGroups.length){
+        me.filteredData = me.filters.reduce((data, filter) => me.filterData(data, filter.column, filter.value, filter.sign), me.data.slice());
+        me.rowGroupDataForFiltering();
+        me.sortGroupsForFiltering();
+        me.generateDisplayedGroupedDataForFiltering();
+        me.updateIndexes();
+        if(!me.filters.length) delete me.filteredData;
+      } else {
+        me.reFilter(false);
+        me.reSort();
+      }
+      if(me.filters.length) me.prevAction = 'filter';
+      else delete me.prevAction;
+    },
     removeFilter(column, sign, removePrevFilterColumn = true){
       const me = this;
 

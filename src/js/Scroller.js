@@ -628,7 +628,7 @@
         }
       });
 
-      me.resizeObserver.observe(me.grid.containerEl);
+      me.resizeObserver.observe(me.grid.sideBarHostEl || me.grid.containerEl);
     }
     updateSize(){
       const me = this;

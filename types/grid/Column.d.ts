@@ -86,6 +86,7 @@ export interface RowClsRules<TData = any> {
 }
 
 export interface Column<TData = any> {
+  sideBar?: boolean;
   sortable?: boolean;
   resizable?: boolean;
   draggable?: boolean;
@@ -110,6 +111,7 @@ export interface Column<TData = any> {
   title?: string;
   sticky?: boolean;
   editable?: boolean;
+  rowGroupable?: boolean;
   rowGroup?: boolean;
   rowGroupOrder?: number;
   /** Child column definitions. Groups may contain further groups at arbitrary depth. */

@@ -123,6 +123,7 @@
     },
     onRowGroupBarItemDragElMouseDown(event){
       const me = this;
+
       const groupItemEl = event.target.closest(`.${ROW_GROUP_BAR_ITEM_CONTAINER}`);
       const rowGroupOrderIndex = Number(groupItemEl.getAttribute('row-group-order-index'));
       const column = me.rowGroupBarItemColumns[rowGroupOrderIndex];
@@ -153,14 +154,17 @@
           inBar
         } = me.columnDragging;
 
-        if(dragItemFromRowGroupBar && !inBar){
+        if(dragItemFromRowGroupBar && !inBar && me.sideBarTabs?.includes('groups')){
+          const next = me.rowGroupBarItemColumns.filter(column => column !== columnDragging.column).map(column => column.index);
+          setTimeout(() => me.setRowGroups(next), 1);
+        } else if(dragItemFromRowGroupBar && !inBar){
           me.showColumn(columnDragging.column, true);
           //me.onRowGroupBarMouseLeave(event);
           me.removeGroupInBar(columnDragging.column);
           setTimeout(() => {
             me.reConfigRowGroups();
 
-            if (me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
+            if(me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
           }, 1);
         } else {
           me.activeRowGroupBarItemEl.classList.remove(ROW_GROUP_BAR_ITEM_ACTIVE);
@@ -212,8 +216,14 @@
     },
     onRowGroupBarItemRemoveClick(event){
       const me = this;
+
       const groupItemEl = event.target.closest(`.${ROW_GROUP_BAR_ITEM_CONTAINER}`);
       const rowGroupOrderIndex = Number(groupItemEl.getAttribute('row-group-order-index'));
+      if(me.sideBarTabs?.includes('groups')){
+        const column = me.rowGroupBarItemColumns[rowGroupOrderIndex];
+        if(column) me.setRowGroups(me.store.rowGroups.filter(index => index !== column.index));
+        return;
+      }
       const groupItemToRemove = me.rowGroupBarItems.splice(rowGroupOrderIndex, 1)[0];
       const column = me.rowGroupBarItemColumns.splice(rowGroupOrderIndex, 1)[0];
 
@@ -236,7 +246,7 @@
       me.reSetRowGroupOrderIndex();
       me.reConfigRowGroups();
 
-      if (me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
+      if(me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
     },
     reSetRowGroupOrderIndex(){
       this.rowGroupBarItems.forEach((item, index) => {

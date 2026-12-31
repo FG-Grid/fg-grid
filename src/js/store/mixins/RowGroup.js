@@ -533,23 +533,22 @@
       me.spliceToData(rowIndex, 0, me.displayedData, groupData);
       me.updateIndexes();
     },
-    expandAll() {
+    expandAll(){
       const me = this;
 
       me.prevAction = '';
-
-      for (const group in me.groupDetails) {
-        const groupDetails = me.groupDetails[group];
-
+      for(const [group, details] of Object.entries(me.groupDetails)){
         me.expandedGroups[group] = true;
-        groupDetails.expanded = true;
-
-        if (!groupDetails.$hasChildrenGroups) {
-          me.expandedGroupsWithDataChildren[group] = true;
-        }
+        details.expanded = true;
+        if(!details.$hasChildrenGroups) me.expandedGroupsWithDataChildren[group] = true;
       }
-
-      me.generateDisplayedGroupedData();
+      if(me.filters.length){
+        for(const [group, details] of Object.entries(me.groupDetailsForFiltering || {})){
+          details.expanded = true;
+          if(!details.$hasChildrenGroups) me.expandedGroupsWithDataChildrenForFiltering[group] = true;
+        }
+        me.generateDisplayedGroupedDataForFiltering();
+      } else me.generateDisplayedGroupedData();
       me.setIndexAndItemsMaps();
     },
     toggleExpand(group) {
@@ -589,17 +588,20 @@
 
       me.updateIndexes();
     },
-    collapseAll() {
+    collapseAll(){
       const me = this;
 
       me.prevAction = '';
-
-      for (const group in me.groupDetails) {
+      for(const [group, details] of Object.entries(me.groupDetails)){
         me.expandedGroups[group] = false;
-        me.groupDetails[group].expanded = false;
+        details.expanded = false;
       }
-
-      me.generateDisplayedGroupedData();
+      me.expandedGroupsWithDataChildren = {};
+      if(me.filters.length){
+        for(const details of Object.values(me.groupDetailsForFiltering || {})) details.expanded = false;
+        me.expandedGroupsWithDataChildrenForFiltering = {};
+        me.generateDisplayedGroupedDataForFiltering();
+      } else me.generateDisplayedGroupedData();
       me.setIndexAndItemsMaps();
     },
     getGroupExpandedChildren(group, groupData = []) {

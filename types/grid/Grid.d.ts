@@ -1,6 +1,82 @@
 import { Column, RenderParams, ChangeParams, CellClickParams, CellDblClickParams, RowStyle, RowClsRules } from './Column';
 
+type SideBarPanel = 'columns' | 'filters' | 'groups' | 'sorters';
+type SideBarPosition = 'left' | 'right';
+type BarPosition = 'top';
+
+interface SideBarConfig {
+  panels?: SideBarPanel[];
+  defaultPanel?: SideBarPanel;
+  position?: SideBarPosition;
+  width?: number;
+}
+
+type BarItemType = SideBarPanel | 'button' | 'toggle' | 'text' | 'input' | 'select' | 'search' | 'rowCount' | 'selectionCount' | 'rowGroupBar' | 'separator' | 'spacer' | 'component';
+
+interface BarItemContext<TData = any> {
+  grid: Grid<TData>;
+  bar: BarInstance<TData>;
+  item: BarItemInstance;
+  event?: Event;
+  value?: string | boolean;
+}
+
+interface BarItemConfig<TData = any> {
+  type?: BarItemType;
+  id?: string;
+  text?: string;
+  label?: string;
+  tooltip?: string;
+  icon?: string;
+  hidden?: boolean;
+  disabled?: boolean;
+  pressed?: boolean;
+  value?: string | number;
+  placeholder?: string;
+  inputType?: string;
+  options?: Array<string | number | {value: string | number; text?: string; label?: string}>;
+  handler?: (params: BarItemContext<TData>) => void;
+  onChange?: (params: BarItemContext<TData>) => void;
+  render?: (params: BarItemContext<TData>) => HTMLElement;
+}
+
+type BarItemDef<TData = any> = BarItemType | '|' | 'side' | BarItemConfig<TData>;
+
+interface BarConfig<TData = any> {
+  id?: string;
+  label?: string;
+  position?: BarPosition;
+  items: BarItemDef<TData>[];
+  height?: number;
+  panelWidth?: number;
+}
+
+interface BarItemInstance {
+  id: string;
+  type: string;
+  hide(): this;
+  show(): this;
+  disable(): this;
+  enable(): this;
+  setText(text: string): this;
+  getValue(): string | undefined;
+  setValue(value: string | number): this;
+}
+
+interface BarInstance<TData = any> {
+  id: string;
+  position: BarPosition;
+  getItem(id: string): BarItemInstance | undefined;
+  add(config: BarItemDef<TData>): this;
+  remove(id: string): boolean;
+  hide(): void;
+  show(): void;
+}
+
 interface GridConfig<TData = any> {
+  sideBar?: boolean | SideBarConfig | SideBarConfig[];
+  bars?: BarConfig<TData>[];
+  tbar?: BarItemDef<TData>[] | BarConfig<TData>;
   renderTo?: string | HTMLElement | null;
   filterBar?: boolean;
   defaults?: Column<TData>;
@@ -69,6 +145,14 @@ interface GridConfig<TData = any> {
 
 type Sign = '<'|'>'|'<='|'>='|'='|'!=';
 type Value = string|number|boolean|undefined|null;
+type FilterConditionSign = '='|'!='|'=='|'!=='|'>'|'<'|'a_'|'_a'|'regex'|'empty'|'!empty'|'+'|'-';
+type FilterConditionValue = Value | (string | number | boolean)[];
+type FilterCondition<TData> = {
+  id: string;
+  column: Column<TData>;
+  value: FilterConditionValue;
+  sign: FilterConditionSign;
+};
 
 type EventParams = unknown;
 
@@ -85,6 +169,27 @@ declare class Grid<TData = any> implements GridConfig<TData> {
   pinColumn(id: string, side?: 'left' | 'right' | null): void;
   unpinColumn(id: string): void;
 
+  // Side bar
+  openSideBar(panel?: SideBarPanel, position?: SideBarPosition): void;
+  closeSideBar(position?: SideBarPosition): void;
+  toggleSideBar(panel?: SideBarPanel, position?: SideBarPosition): void;
+  getOpenSideBarPanel(position?: SideBarPosition): SideBarPanel | null;
+  getOpenSideBarPanels(): Partial<Record<SideBarPosition, SideBarPanel | null>>;
+  setSideBarWidth(width: number, position?: SideBarPosition): void;
+
+  // Universal bars and anchored Tool Panels
+  getBar(id: string): BarInstance<TData> | undefined;
+  getBarItem(barId: string, itemId?: string): BarItemInstance | undefined;
+  showBar(id: string): void;
+  hideBar(id: string): void;
+  openToolPanel(panel: SideBarPanel, barId?: string): void;
+  closeToolPanel(barId?: string): void;
+  getOpenToolPanel(barId?: string): SideBarPanel | null;
+
+  // Row group configuration
+  getRowGroups(): string[];
+  setRowGroups(indices: string[]): boolean;
+
   // Data
   setData(data: TData[]): void;
   setById(id: string, index: string|object, value?: Value): void;
@@ -97,11 +202,17 @@ declare class Grid<TData = any> implements GridConfig<TData> {
   add(items: TData|TData[], position?: number|TData): void;
 
   // Sorting
+  getSorters(): { column: Column<TData>; dir: 'ASC' | 'DESC' }[];
+  setSorters(sorters: { column: Column<TData> | string; dir: 'ASC' | 'DESC' }[]): boolean;
   sort(column: Column<TData>, dir: 'ASC' | 'DESC', multi?: boolean): void;
   clearSort(column: Column<TData>, multi?: boolean): void;
   multiSort(column: Column<TData>, dir: 'ASC' | 'DESC'): void;
 
   // Filtering
+  getFilterConditions(column?: Column<TData> | string): FilterCondition<TData>[];
+  addFilterCondition(column: Column<TData> | string, value: FilterConditionValue, sign?: FilterConditionSign): string | null;
+  setFilterCondition(id: string, column: Column<TData> | string, value: FilterConditionValue, sign?: FilterConditionSign): boolean;
+  removeFilterCondition(id: string): boolean;
   filter(column: Column<TData>, value: Value, operator: Sign): void;
   clearFilter(index?: Column<TData>, sign?: Sign): void;
 
@@ -125,5 +236,16 @@ declare class Grid<TData = any> implements GridConfig<TData> {
 export {
   Grid,
   GridConfig,
+  SideBarConfig,
+  SideBarPanel,
+  SideBarPosition,
+  BarPosition,
+  BarItemType,
+  BarItemConfig,
+  BarItemDef,
+  BarConfig,
+  BarItemInstance,
+  BarInstance,
+  BarItemContext,
   Column
 }

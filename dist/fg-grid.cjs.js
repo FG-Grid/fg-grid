@@ -1,5 +1,5 @@
 const Fancy$1 = {
-  version: '2.0.7',
+  version: '2.1.0',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -323,6 +323,79 @@ Fancy.cls = {
   FILTER_FIELD_LIST_ITEM_TEXT: 'fg-filter-field-list-item-text',
   FILTER_FIELD_LIST_ITEM_IN: 'fg-filter-field-list-item-in',
   FILTER_FIELD_COMBO_CONTAINER: 'fg-field-combo-container',
+
+  // Tool panels and bars
+  BAR: 'fg-bar',
+  BAR_BUTTON: 'fg-bar-button',
+  BAR_CUSTOM_ICON: 'fg-bar-custom-icon',
+  BAR_GROUP_HOST: 'fg-bar-group-host',
+  BAR_INPUT: 'fg-bar-input',
+  BAR_ITEM: 'fg-bar-item',
+  BAR_LABEL: 'fg-bar-label',
+  BAR_SEARCH_STATUS: 'fg-bar-search-status',
+  BARS_EDGE: 'fg-bars-edge',
+  BARS_LEFT: 'fg-bars-left',
+  BARS_MIDDLE: 'fg-bars-middle',
+  BARS_RIGHT: 'fg-bars-right',
+  BARS_SHELL: 'fg-bars-shell',
+  BARS_TOP: 'fg-bars-top',
+  DOCK_SIDE: 'fg-dock-side',
+  DUAL_DOCKS: 'fg-dual-docks',
+  FILTER_MULTIPLE: 'fg-filter-multiple',
+  LEGACY_TOP: 'fg-legacy-top',
+  SIDE_ACTIVE: 'fg-side-active',
+  SIDE_BUTTON: 'fg-side-button',
+  SIDE_CLOSED: 'fg-side-closed',
+  SIDE_COLUMN: 'fg-side-column',
+  SIDE_COLUMN_LABEL: 'fg-side-column-label',
+  SIDE_CONTENT: 'fg-side-content',
+  SIDE_DOCK: 'fg-side-dock',
+  SIDE_DRAGGABLE: 'fg-side-draggable',
+  SIDE_DROP_TARGET: 'fg-side-drop-target',
+  SIDE_EMPTY: 'fg-side-empty',
+  SIDE_FILTER_INDICATOR: 'fg-side-filter-indicator',
+  SIDE_FILTER_ITEM: 'fg-side-filter-item',
+  SIDE_FILTER_ITEM_HEADING: 'fg-side-filter-item-heading',
+  SIDE_FILTER_LIST: 'fg-side-filter-list',
+  SIDE_FILTER_POPUP: 'fg-side-filter-popup',
+  SIDE_GRID_HOST: 'fg-side-grid-host',
+  SIDE_GROUP_ACTIONS: 'fg-side-group-actions',
+  SIDE_GROUP_ADD: 'fg-side-group-add',
+  SIDE_GROUP_CHOICE: 'fg-side-group-choice',
+  SIDE_GROUP_CHOICES: 'fg-side-group-choices',
+  SIDE_GROUP_DRAGGING: 'fg-side-group-dragging',
+  SIDE_GROUP_DROP_ACTIVE: 'fg-side-group-drop-active',
+  SIDE_GROUP_GRIP: 'fg-side-group-grip',
+  SIDE_GROUP_HINT: 'fg-side-group-hint',
+  SIDE_GROUP_ITEM: 'fg-side-group-item',
+  SIDE_GROUP_LABEL: 'fg-side-group-label',
+  SIDE_GROUP_LIST: 'fg-side-group-list',
+  SIDE_GROUP_NAME: 'fg-side-group-name',
+  SIDE_GROUP_OPTIONS: 'fg-side-group-options',
+  SIDE_GROUP_PICKER: 'fg-side-group-picker',
+  SIDE_GROUP_STATUS: 'fg-side-group-status',
+  SIDE_HEADING: 'fg-side-heading',
+  SIDE_LAYOUT: 'fg-side-layout',
+  SIDE_LEFT: 'fg-side-left',
+  SIDE_MUTED: 'fg-side-muted',
+  SIDE_NATIVE_FIELD: 'fg-side-native-field',
+  SIDE_NATIVE_FILTER_ICON: 'fg-side-native-filter-icon',
+  SIDE_PANEL: 'fg-side-panel',
+  SIDE_RAIL: 'fg-side-rail',
+  SIDE_RESIZE: 'fg-side-resize',
+  SIDE_RESIZING: 'fg-side-resizing',
+  SIDE_SEARCH: 'fg-side-search',
+  SIDE_SORTER_ITEM: 'fg-side-sorter-item',
+  SIDE_SORTER_LIST: 'fg-side-sorter-list',
+  SIDE_SUMMARY: 'fg-side-summary',
+  SIDE_TAB: 'fg-side-tab',
+  SIDE_TAB_COUNT: 'fg-side-tab-count',
+  SIDE_TAB_HAS_SETTINGS: 'fg-side-tab-has-settings',
+  SIDE_TAB_LABEL: 'fg-side-tab-label',
+  SIDE_TOP: 'fg-side-top',
+  SIDE_TOP_ABOVE: 'fg-side-top-above',
+  TOOL_ABOVE: 'fg-tool-above',
+  TOOL_LAYER: 'fg-tool-layer',
 
   // Bars
   BBAR: 'fg-bbar',
@@ -1006,6 +1079,31 @@ Fancy.copyText = (text) => {
    * @mixin StoreMixinSort
    */
   const StoreMixinSort = {
+    // Sorters use native application order (least significant priority first).
+    setSorters(sorters){
+      const me = this;
+
+      me.prevIdRowIndexesMap = me.idRowIndexesMap;
+      if(!sorters.length){
+        me.clearSort();
+        if(!me.rowGroups.length && !me.filters.length){
+          delete me.displayedData;
+          delete me.prevAction;
+        } else if(me.filters.length) me.prevAction = 'filter';
+        return;
+      }
+      me.sorters = sorters;
+      if(me.rowGroups.length){
+        me.sortedData = me.filters.length ? me.sortGroupDataForFiltering() : me.sortGroupData();
+        me.displayedData = me.sortedData;
+        me.idRowIndexesMap = new Map();
+        me.sortedData.forEach((item, index) => {
+          me.idRowIndexesMap.set(item.id, index);
+          item.rowIndex = index;
+        });
+      } else me.reSort();
+      me.prevAction = 'sort';
+    },
     reSort() {
       const me = this;
       let data;
@@ -1300,13 +1398,16 @@ Fancy.copyText = (text) => {
 
               rowOrder = new Uint32Array(N);
               let writeFalse = 0;
-              let writeTrue = N - 1;
+              let writeTrue = 0;
+              for(let i = 0; i < N; i++){
+                if(values[i] === 0) writeTrue++;
+              }
 
               for (let i = 0; i < N; i++) {
                 if (values[i] === 0) {
                   rowOrder[writeFalse++] = i;
                 } else {
-                  rowOrder[writeTrue--] = i;
+                  rowOrder[writeTrue++] = i;
                 }
               }
 
@@ -1428,13 +1529,16 @@ Fancy.copyText = (text) => {
 
               rowOrder = new Uint32Array(N);
               let writeTrue = 0;
-              let writeFalse = N - 1;
+              let writeFalse = 0;
+              for(let i = 0; i < N; i++){
+                if(values[i] === 1) writeFalse++;
+              }
 
               for (let i = 0; i < N; i++) {
                 if (values[i] === 1) {
                   rowOrder[writeTrue++] = i;
                 } else {
-                  rowOrder[writeFalse--] = i;
+                  rowOrder[writeFalse++] = i;
                 }
               }
 
@@ -1543,6 +1647,46 @@ Fancy.copyText = (text) => {
    * @mixin StoreMixinFilter
    */
   const StoreMixinFilter = {
+    createFilterConditionId(){
+      const me = this;
+
+      let id;
+      do {
+        me.filterConditionSeed = (me.filterConditionSeed || 0) + 1;
+        id = 'fg-condition-' + me.filterConditionSeed;
+      } while(me.filters.some(filter => filter.id === id));
+      return id;
+    },
+    getFilterConditions(){
+      const me = this;
+
+      me.filters.forEach(filter => {
+        if(!filter.id) filter.id = me.createFilterConditionId();
+      });
+      return me.filters.map(filter => ({
+        ...filter,
+        value: Array.isArray(filter.value) ? [...filter.value] : filter.value
+      }));
+    },
+    applyFilterConditions(conditions){
+      const me = this;
+
+      me.filters = conditions;
+      delete me.prevFilterColumn;
+      if(me.rowGroups.length){
+        me.filteredData = me.filters.reduce((data, filter) => me.filterData(data, filter.column, filter.value, filter.sign), me.data.slice());
+        me.rowGroupDataForFiltering();
+        me.sortGroupsForFiltering();
+        me.generateDisplayedGroupedDataForFiltering();
+        me.updateIndexes();
+        if(!me.filters.length) delete me.filteredData;
+      } else {
+        me.reFilter(false);
+        me.reSort();
+      }
+      if(me.filters.length) me.prevAction = 'filter';
+      else delete me.prevAction;
+    },
     removeFilter(column, sign, removePrevFilterColumn = true){
       const me = this;
 
@@ -2411,23 +2555,22 @@ Fancy.copyText = (text) => {
       me.spliceToData(rowIndex, 0, me.displayedData, groupData);
       me.updateIndexes();
     },
-    expandAll() {
+    expandAll(){
       const me = this;
 
       me.prevAction = '';
-
-      for (const group in me.groupDetails) {
-        const groupDetails = me.groupDetails[group];
-
+      for(const [group, details] of Object.entries(me.groupDetails)){
         me.expandedGroups[group] = true;
-        groupDetails.expanded = true;
-
-        if (!groupDetails.$hasChildrenGroups) {
-          me.expandedGroupsWithDataChildren[group] = true;
-        }
+        details.expanded = true;
+        if(!details.$hasChildrenGroups) me.expandedGroupsWithDataChildren[group] = true;
       }
-
-      me.generateDisplayedGroupedData();
+      if(me.filters.length){
+        for(const [group, details] of Object.entries(me.groupDetailsForFiltering || {})){
+          details.expanded = true;
+          if(!details.$hasChildrenGroups) me.expandedGroupsWithDataChildrenForFiltering[group] = true;
+        }
+        me.generateDisplayedGroupedDataForFiltering();
+      } else me.generateDisplayedGroupedData();
       me.setIndexAndItemsMaps();
     },
     toggleExpand(group) {
@@ -2467,17 +2610,20 @@ Fancy.copyText = (text) => {
 
       me.updateIndexes();
     },
-    collapseAll() {
+    collapseAll(){
       const me = this;
 
       me.prevAction = '';
-
-      for (const group in me.groupDetails) {
+      for(const [group, details] of Object.entries(me.groupDetails)){
         me.expandedGroups[group] = false;
-        me.groupDetails[group].expanded = false;
+        details.expanded = false;
       }
-
-      me.generateDisplayedGroupedData();
+      me.expandedGroupsWithDataChildren = {};
+      if(me.filters.length){
+        for(const details of Object.values(me.groupDetailsForFiltering || {})) details.expanded = false;
+        me.expandedGroupsWithDataChildrenForFiltering = {};
+        me.generateDisplayedGroupedDataForFiltering();
+      } else me.generateDisplayedGroupedData();
       me.setIndexAndItemsMaps();
     },
     getGroupExpandedChildren(group, groupData = []) {
@@ -3715,7 +3861,7 @@ Fancy.copyText = (text) => {
         }
       });
 
-      me.resizeObserver.observe(me.grid.containerEl);
+      me.resizeObserver.observe(me.grid.sideBarHostEl || me.grid.containerEl);
     }
     updateSize(){
       const me = this;
@@ -4102,13 +4248,24 @@ Fancy.copyText = (text) => {
       me.renderedRowsIdMap = new Map();
       me.columnsIdIndexMap = new Map();
 
+      if(Fancy.hasGroupTools(config) && config.rowGroupBar === undefined){
+        config.rowGroupBar = true;
+      }
+
       config = me.prepareConfig(config);
 
       Object.assign(me, config);
 
       me.reSetColumnsIdIndexMap();
       me.checkInitialSize();
+      me.initBarsLayout();
+      me.initSideBar();
       me.checkSize();
+
+      if(me.sideBarHostEl && me.flexAmount){
+        me.calcFlexColumns(null, me.width);
+      }
+
       me.initScroller();
       me.render();
       const scroller = me.scroller;
@@ -4124,6 +4281,7 @@ Fancy.copyText = (text) => {
       me.activeCell && me.initKeyNavigation();
 
       me.ons();
+      me.renderSideBarPanel();
 
       me.onReady?.(me);
     }
@@ -4167,10 +4325,11 @@ Fancy.copyText = (text) => {
 
       gridEl.setAttribute('id', me.id);
 
-      me.containerEl.appendChild(gridEl);
+      (me.sideBarHostEl || me.containerEl).appendChild(gridEl);
       me.gridEl = gridEl;
 
       me.rowGroupBar && me.renderRowGroupBar();
+      me.mountRowGroupBar();
       me.renderHeader();
       me.filterBar && me.renderFilterBar();
       me.renderBody();
@@ -4467,6 +4626,10 @@ Fancy.copyText = (text) => {
         storeConfig.dataIndexes = dataIndexes;
       }
 
+      if(Fancy.hasGroupTools(config)){
+        storeConfig.aggregations = aggregations;
+      }
+
       if(rowGroups.length){
         Object.assign(storeConfig, {
           rowGroups,
@@ -4528,7 +4691,7 @@ Fancy.copyText = (text) => {
     }
     checkSize(){
       const me = this;
-      const rect = me.containerEl.getBoundingClientRect();
+      const rect = (me.sideBarHostEl || me.containerEl).getBoundingClientRect();
       let changed = false;
 
       if(!me.initialWidth || me.width !== rect.width){
@@ -4537,7 +4700,8 @@ Fancy.copyText = (text) => {
         changed = true;
       }
 
-      if(me.initialHeight || me.height !== rect.height){
+      const checkHeight = me.sideBarHostEl ? !me.initialHeight : me.initialHeight;
+      if(checkHeight || me.height !== rect.height){
         me.height = rect.height;
         me.initialHeight = me.height;
 
@@ -4580,12 +4744,26 @@ Fancy.copyText = (text) => {
       }
     }
     destroy(){
-      clearTimeout(this.$pinAnimationTimer);
-      this.clearColumnPinDropPreview();
-      this.destroyHeaderCellMenuList();
-      this.scroller.resizeObserver?.disconnect();
-      this.touchScroller.destroy();
-      this.gridEl.remove();
+      const me = this;
+
+      clearTimeout(me.$pinAnimationTimer);
+      me.clearColumnPinDropPreview();
+      me.destroyHeaderCellMenuList();
+      me.scroller.resizeObserver?.disconnect();
+      me.touchScroller.destroy();
+
+      if(me.keyNavigationHandler){
+        document.body.removeEventListener('keydown', me.keyNavigationHandler);
+      }
+
+      if(Fancy.gridsMap.get(me.id) === me) Fancy.gridsMap.delete(me.id);
+      me.destroyToolPanels?.();
+      me.destroyBars?.();
+      if(me.sideBarEl){
+        me.sideBarEl.remove();
+      } else {
+        me.gridEl.remove();
+      }
     }
     onBodyCellClick(e){
       const cell = e.currentTarget;
@@ -7919,12 +8097,62 @@ Fancy.copyText = (text) => {
    * @mixin GridMixinSort
    */
   const GridMixinSort = {
-    sort(sortingColumn, dir = 'ASC', multi) {
+    getSorters(){
+      return this.store.sorters.map(({
+        column,
+        dir
+      }) => ({
+        column,
+        dir
+      }));
+    },
+    setSorters(sorters){
       const me = this;
 
-      if (me.sorting) return;
+      if(me.sorting || !Array.isArray(sorters)) return false;
+      const seen = new Set();
+      const next = [];
+      for(const sorter of sorters){
+        if(!sorter) return false;
+        const column = typeof sorter.column === 'string' ? me.getColumn(sorter.column) : sorter.column;
+        if(!column || !me.columns.includes(column) || seen.has(column.id) || !['ASC', 'DESC'].includes(sorter.dir)) return false;
+        seen.add(column.id);
+        next.push({
+          column,
+          dir: sorter.dir
+        });
+      }
+      me.isEditing && me.hideActiveEditor();
+      me.sorting = true;
+      me.store.setSorters(next);
+      const ranks = new Map(next.map((sorter, index) => [sorter.column.id, {
+        dir: sorter.dir,
+        rank: index + 1
+      }]));
+      me.columns.forEach(column => {
+        const sorter = ranks.get(column.id);
+        if(sorter){
+          column.sort = sorter.dir;
+          if(next.length > 1) column.sortOrder = sorter.rank;
+          else delete column.sortOrder;
+        } else {
+          delete column.sort;
+          delete column.sortOrder;
+        }
+      });
+      me.renderVisibleRowsAfterSort();
+      me.store.memorizePrevRowIndexesMap();
+      me.updateHeaderCells();
+      me.activeCell && me.clearActiveCell();
+      me.refreshGridTools?.(false);
+      return true;
+    },
+    sort(sortingColumn, dir = 'ASC', multi){
+      const me = this;
 
-      if (Fancy.typeOf(sortingColumn) === 'string'){
+      if(me.sorting) return;
+
+      if(Fancy.typeOf(sortingColumn) === 'string'){
         sortingColumn = me.getColumn(sortingColumn);
       }
 
@@ -7936,25 +8164,25 @@ Fancy.copyText = (text) => {
 
       me.store.sort(sortingColumn, dir, multi);
 
-      if (multi) {
+      if(multi){
         me.store.sorters.forEach((sorter, index) => {
           sorterOrdersMap[sorter.column.id] = index + 1;
         });
       }
 
       me.columns.forEach(column => {
-        if (column.id === sortingColumn.id){
+        if(column.id === sortingColumn.id){
           column.sort = dir;
 
-          if (multi && me.store.sorters.length !== 1) {
+          if(multi && me.store.sorters.length !== 1){
             column.sortOrder = sorterOrdersMap[column.id];
           } else {
             delete column.sortOrder;
           }
         } else {
-          if (!multi) delete column.sort;
+          if(!multi) delete column.sort;
 
-          if (sorterOrdersMap[column.id]) {
+          if(sorterOrdersMap[column.id]){
             column.sortOrder = sorterOrdersMap[column.id];
           } else {
             delete column.sortOrder;
@@ -7973,18 +8201,18 @@ Fancy.copyText = (text) => {
       this.sort(column, dir, true);
     },
 
-    clearSort($column, multi) {
+    clearSort($column, multi){
       const me = this;
 
       let i = 0;
 
-      for (; i < me.columns.length; i++) {
+      for(; i < me.columns.length; i++){
         const column = me.columns[i];
 
-        if (!$column || !multi) {
+        if(!$column || !multi){
           delete column.sort;
           delete column.sortOrder;
-        } else if (column.id === $column.id) {
+        } else if(column.id === $column.id){
           delete column.sort;
           delete column.sortOrder;
         }
@@ -7992,7 +8220,7 @@ Fancy.copyText = (text) => {
 
       me.store.clearSort($column, multi);
 
-      if (multi) {
+      if(multi){
         let sorterOrdersMap = {};
 
         me.store.sorters.forEach((sorter, index) => {
@@ -8000,9 +8228,9 @@ Fancy.copyText = (text) => {
         });
 
         me.columns.forEach(column => {
-          if (sorterOrdersMap[column.id]) {
+          if(sorterOrdersMap[column.id] && me.store.sorters.length > 1){
             column.sortOrder = sorterOrdersMap[column.id];
-          }
+          } else delete column.sortOrder;
         });
       }
 
@@ -8067,7 +8295,8 @@ Fancy.copyText = (text) => {
     FILTER_BAR,
     FILTER_BAR_CELL,
     FILTER_BAR_INNER,
-    FILTER_BAR_INNER_CONTAINER
+    FILTER_BAR_INNER_CONTAINER,
+    FILTER_MULTIPLE
   } = Fancy.cls;
 
   const div = Fancy.div;
@@ -8076,6 +8305,145 @@ Fancy.copyText = (text) => {
    * @mixin GridMixinFilter
    */
   const GridMixinFilter = {
+    getFilterConditions(column){
+      const me = this;
+
+      if(typeof column === 'string'){
+        column = me.getColumn(column);
+        if(!column) return [];
+      }
+      const conditions = me.store.getFilterConditions();
+      return column ? conditions.filter(filter => filter.column.id === column.id) : conditions;
+    },
+    createFilterConditionId(){
+      return this.store.createFilterConditionId();
+    },
+    addFilterCondition(column, value, sign = '='){
+      const me = this;
+
+      const id = me.createFilterConditionId();
+      return me.setFilterCondition(id, column, value, sign) ? id : null;
+    },
+    setFilterCondition(id, column, value, sign = '='){
+      const me = this;
+
+      if(typeof column === 'string') column = me.getColumn(column);
+      if(!id || !column || !me.columns.includes(column)) return false;
+      if(!['=', '!=', '==', '!==', '>', '<', 'a_', '_a', 'regex', 'empty', '!empty', '+', '-'].includes(sign)) return false;
+      if(sign === 'regex'){
+        try {
+          new RegExp(String(value));
+        } catch (error){
+          return false;
+        }
+      }
+      const conditions = me.store.getFilterConditions();
+      const position = conditions.findIndex(filter => filter.id === id);
+      if(position !== -1 && conditions[position].column.id !== column.id) return false;
+      if(['empty', '!empty', '+', '-'].includes(sign)) value = sign;
+      if(value === null || value === undefined || value === '' || Array.isArray(value) && !value.length){
+        me.removeFilterCondition(id);
+        return true;
+      }
+      const condition = {
+        id,
+        column,
+        value: Array.isArray(value) ? [...value] : value,
+        sign
+      };
+      if(position === -1) conditions.push(condition);
+      else conditions[position] = condition;
+      me.applyFilterConditions(conditions, column);
+      return true;
+    },
+    removeFilterCondition(id){
+      const me = this;
+
+      const conditions = me.store.getFilterConditions();
+      const current = conditions.find(filter => filter.id === id);
+      if(!current) return false;
+      me.applyFilterConditions(conditions.filter(filter => filter.id !== id), current.column);
+      return true;
+    },
+    applyFilterConditions(conditions, column){
+      const me = this;
+
+      me.hideActiveEditor();
+      const grouped = !!me.store.rowGroups.length;
+      if(grouped) me.beforeGrouping();
+      me.store.applyFilterConditions(conditions);
+      me.syncFilterConditionColumns(column);
+      if(grouped){
+        me.afterGrouping();
+        me.updateRowGroupAmount();
+        me.updateHeaderCells();
+        if(me.store.aggregations?.length) me.updateRowGroupAggregations();
+      } else me.updateAfterFilter();
+      me.refreshGridTools?.(false);
+    },
+    openFilterConditionsPanel(){
+      const me = this;
+
+      const host = me.allToolPanelHosts?.().find(host => host.sideBarActive === 'filters') ||
+        me.allToolPanelHosts?.().find(host => host.sideBarTabs.includes('filters'));
+      if(host){
+        host.openSideBar('filters');
+        return true;
+      }
+      return false;
+    },
+    syncHeaderFilterCondition(column, conditions, preserveEmpty = false){
+      const field = column.filterField;
+      if(!field) return;
+      const count = conditions.length;
+      const hasPanel = this.allToolPanelHosts?.().some(host => host.sideBarTabs.includes('filters'));
+      const multiple = count > 1 && hasPanel;
+      if(multiple){
+        // A header FilterField edits one value. A multi-condition summary opens
+        // the panel instead of silently discarding the other conditions.
+        if(!field.$multipleFilterCount){
+          field.closePopups();
+          field.el.classList.add(FILTER_MULTIPLE);
+          field.input.readOnly = true;
+        }
+        field.$multipleFilterCount = count;
+        field.input.disabled = false;
+        field.input.style.display = '';
+        field.elText.style.display = 'none';
+        field.elButton.style.display = 'none';
+        field.input.value = count + ' filters';
+        field.input.title = 'Edit ' + count + ' filters in Filters panel';
+        field.input.setAttribute('aria-label', field.input.title);
+        return;
+      }
+      const wasMultiple = !!field.$multipleFilterCount;
+      if(wasMultiple){
+        delete field.$multipleFilterCount;
+        field.el.classList.remove(FILTER_MULTIPLE);
+        field.input.readOnly = false;
+        field.input.removeAttribute('title');
+        field.input.removeAttribute('aria-label');
+      }
+      if(!count && preserveEmpty && !wasMultiple) return;
+      field.closePopups();
+      field.setFilterState(conditions.at(-1));
+    },
+    syncFilterConditionColumns(column, preserveEmpty = false){
+      const me = this;
+
+      const filters = me.store.getFilterConditions();
+      for(const col of me.columns){
+        if(column && col.id !== column.id) continue;
+        const conditions = filters.filter(filter => filter.column.id === col.id);
+        const last = conditions.at(-1);
+        if(last) col.filters = {
+          sign: last.sign,
+          value: Array.isArray(last.value) ? [...last.value] : last.value
+        };
+        else delete col.filters;
+        me.syncHeaderFilterCondition(col, conditions, preserveEmpty);
+      }
+    },
     renderVisibleFilterBarCells() {
       const me = this;
 
@@ -8130,8 +8498,9 @@ Fancy.copyText = (text) => {
       me.filterBarInnerEl = filterBarInnerEl;
       me.filterBarEl = filterBarEl;
     },
-    createFilterBarCell(columnIndex) {
+    createFilterBarCell(columnIndex){
       const me = this;
+
       const column = me.columns[columnIndex];
       const cell = div(FILTER_BAR_CELL, {
         width: column.width + 'px',
@@ -8141,12 +8510,12 @@ Fancy.copyText = (text) => {
       cell.setAttribute('col-index', columnIndex);
       cell.setAttribute('col-id', column.id);
 
-      if (column.filter && !column.filterField) {
+      if(column.filter && !column.filterField){
         const filter = column.filters || {};
         let sign = '',
           value = '';
 
-        if (filter.sign) {
+        if(filter.sign){
           sign = filter.sign;
           value = filter.value;
         }
@@ -8166,6 +8535,18 @@ Fancy.copyText = (text) => {
           onFocus: me.onFilterFieldFocus.bind(this),
           grid: me
         });
+        const field = column.filterField;
+        const openMultiple = event => {
+          if(!field.$multipleFilterCount) return;
+          if(event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          me.openFilterConditionsPanel();
+        };
+        field.el.addEventListener('click', openMultiple, true);
+        field.el.addEventListener('keydown', openMultiple, true);
+        const conditions = me.getFilterConditions(column);
+        if(conditions.length > 1) me.syncHeaderFilterCondition(column, conditions);
       }
 
       column.filterCellEl = cell;
@@ -8178,33 +8559,35 @@ Fancy.copyText = (text) => {
     onFilterFieldValuesChange(value, sign, column){
       const me = this;
 
+      if(column.filterField?.$multipleFilterCount) return;
+
       column.filters = {
         sign,
         value
       };
 
-      if (value.length === 0) {
+      if(value.length === 0){
         me.clearFilter(column, sign);
       } else {
         me.filter(column, value, sign);
       }
     },
-    onFilterFieldChange(value, sign, column, signWasChanged) {
+    onFilterFieldChange(value, sign, column, signWasChanged){
       const me = this;
 
+      if(column.filterField?.$multipleFilterCount) return;
       signWasChanged && me.store.removeFilter(column, undefined, false);
 
       if(sign === '=' && value === ''){
         delete column.filters;
-      }
-      else {
+      } else {
         column.filters = {
           sign,
           value
         };
       }
 
-      if (value === '') {
+      if(value === ''){
         me.clearFilter(column, sign);
       } else {
         me.filter(column, value, sign);
@@ -8217,34 +8600,19 @@ Fancy.copyText = (text) => {
 
       rowEl.appendChild(cell);
     },
-    clearFilter(column, sign) {
+    clearFilter(column, sign){
       const me = this;
+
       const store = me.store;
 
-      if (Fancy.typeOf(column) === 'string'){
+      if(Fancy.typeOf(column) === 'string'){
         column = me.getColumn(column);
       }
-
-      me.columns.forEach($column => {
-        if(!column){
-          delete $column.filters;
-          $column.filterField?.clearValue();
-          return;
-        }
-
-        if ($column.id === column.id) {
-          if (sign && column.filters) {
-            delete column.filters[sign];
-          } else {
-            delete column.filters;
-            column.filterField?.clearValue();
-          }
-        }
-      });
 
       if(store.rowGroups.length){
         me.beforeGrouping();
         store.clearFilterForGrouping(column, sign);
+        me.syncFilterConditionColumns(column, !!sign);
         me.afterGrouping();
         me.updateRowGroupAmount();
         me.updateHeaderCells();
@@ -8253,15 +8621,17 @@ Fancy.copyText = (text) => {
       }
 
       store.clearFilter(column, sign);
+      me.syncFilterConditionColumns(column, !!sign);
 
       me.updateAfterFilter();
     },
-    filter(column, value, sign = '=') {
+    filter(column, value, sign = '=', replace = false){
       const me = this;
+
       const store = me.store;
       me.hideActiveEditor();
 
-      if (Fancy.typeOf(column) === 'string'){
+      if(Fancy.typeOf(column) === 'string'){
         column = me.getColumn(column);
       }
 
@@ -8288,14 +8658,14 @@ Fancy.copyText = (text) => {
         case '!empty':
         case '+':
         case '-':
-          if(String(sign).length >=2 ){
+          if(String(sign).length >= 2){
             console.warn('FG-Grid: It looks like in method filter, value and sign have wrong argument positions');
           }
       }
 
       if(store.rowGroups.length){
         me.beforeGrouping();
-        me.filterForRowGrouping(column, value, sign);
+        me.filterForRowGrouping(column, value, sign, replace);
         me.afterGrouping();
         me.updateRowGroupAmount();
         me.updateHeaderCells();
@@ -8304,24 +8674,29 @@ Fancy.copyText = (text) => {
         return;
       }
 
-      store.filter(column, value, sign, me.filterBar === true);
+      store.filter(column, value, sign, replace || me.filterBar === true);
       me.updateFiltersInColumns(column, value, sign);
       me.updateAfterFilter();
       me.filterBar && me.updateFilterBarCells();
     },
-    filterForRowGrouping(column, value, sign = '='){
+    filterForRowGrouping(column, value, sign = '=', replace = false){
       const me = this;
 
-      me.store.filterForRowGrouping(column, value, sign, me.filterBar === true);
+      me.store.filterForRowGrouping(column, value, sign, replace || me.filterBar === true);
       me.updateFiltersInColumns(column, value, sign);
     },
     updateFiltersInColumns(filterColumn, value, sign){
+      const conditions = this.getFilterConditions(filterColumn);
       this.columns.forEach(column => {
-        if (column.id === filterColumn.id) {
-          column.filters = {
-            sign,
-            value
-          };
+        if(column.id !== filterColumn.id) return;
+        const last = conditions.at(-1);
+        if(last) column.filters = {
+          sign: last.sign,
+          value: last.value
+        };
+        else delete column.filters;
+        if(conditions.length > 1 || column.filterField?.$multipleFilterCount){
+          this.syncHeaderFilterCondition(column, conditions);
         }
       });
     },
@@ -8386,24 +8761,24 @@ Fancy.copyText = (text) => {
         });
       });
     },
-    updateFilterBarCells() {
+    updateFilterBarCells(){
       const me = this;
 
-      for (const i of me.getRenderedColumnIndexes()) {
+      for(const i of me.getRenderedColumnIndexes()){
         const column = me.columns[i];
 
-        if (column.hidden) continue;
+        if(column.hidden) continue;
 
-        if (Object.entries(column.filters || {}).length) {
+        if(Object.entries(column.filters || {}).length){
           const filterField = column.filterField;
           const filter = column.filters;
 
-          if(filterField && filterField.sign !== filter.sign){
+          if(filterField && !filterField.$multipleFilterCount && filterField.sign !== filter.sign){
             if(Array.isArray(filter.value)){
               filterField.updateUI('List');
               const keysAsString = filter.value.join(',');
 
-              if(filter.value.length === 0) {
+              if(filter.value.length === 0){
                 filterField.input.value = '';
               } else {
                 filterField.input.value = `(${filter.value.length}) ${keysAsString}`;
@@ -8411,7 +8786,7 @@ Fancy.copyText = (text) => {
               continue;
             }
 
-            if (!(filter.sign === '=' && filterField.sign === '')) filterField.setSign(filter.sign);
+            if(!(filter.sign === '=' && filterField.sign === '')) filterField.setSign(filter.sign);
             filterField.setValue(filter.value, false);
           }
         }
@@ -8654,8 +9029,171 @@ Fancy.copyText = (text) => {
         });
       });
     },
+    getRowGroups(){
+      return [...this.store.rowGroups];
+    },
+    setRowGroups(indices){
+      const me = this;
+
+      if(!me.rowGroupBarEl || !Array.isArray(indices) || me.grouping || me.columnDragging) return false;
+      const next = [...new Set(indices)];
+      const candidates = next.map(index => me.getColumn(index));
+      if(candidates.some(column => !column || column.index === undefined || column.$isRowGroupColumn || column.type === 'order' || column.rowGroupable === false || column.getter)) return false;
+      const previous = me.store.rowGroups.slice();
+      if(previous.length === next.length && previous.every((index, i) => index === next[i])) return true;
+      const nextSet = new Set(next),
+        previousSet = new Set(previous);
+      const visibility = me.$rowGroupVisibilityBeforeGroup ||= new Map();
+      const projectedVisible = me.columns.some(column => {
+        if(column.$isRowGroupColumn || nextSet.has(column.index)) return false;
+        if(column.type === 'order' && me.rowGroupType !== 'column' && next.length) return false;
+        return previousSet.has(column.index) ? !visibility.get(column.index) : !column.hidden;
+      });
+      if(!projectedVisible && (me.rowGroupType !== 'column' || !next.length)) return false;
+
+      // If the set is unchanged, only the hierarchy and GroupBar order change.
+      // Keep headers, filter fields, scroll position and bar nodes intact.
+      if(previous.length === next.length && next.every(index => previousSet.has(index))){
+        me.beforeGrouping();
+        candidates.forEach((column, index) => column.rowGroupOrder = index);
+        me.syncRowGroupBarOrder(candidates);
+        me.reConfigRowGroups();
+        return true;
+      }
+
+      // The grouping engine remains the original Store. Rebuild only the visible grid
+      // DOM when the generated group column or the hidden-column set changes.
+      me.beforeGrouping();
+      me.destroyHeaderCellMenuList();
+      me.terminateVisibleRows();
+      me.columns.forEach(column => {
+        column.filterField?.destroy();
+        me.clearColumFromLinks(column);
+      });
+      me.headerInnerContainerEl.replaceChildren();
+      me.filterBarInnerContainerEl?.replaceChildren();
+      if(me.nestedHeaderContainerEl){
+        me.nestedHeaderContainerEl.replaceChildren();
+        me.nestedHeaderCells = new Map();
+      }
+
+      previous.forEach(index => {
+        if(nextSet.has(index)) return;
+        const column = me.getColumn(index);
+        if(!column) return;
+        column.hidden = !!visibility.get(index);
+        delete column.rowGroup;
+        delete column.rowGroupOrder;
+        visibility.delete(index);
+      });
+      candidates.forEach((column, index) => {
+        if(!previousSet.has(column.index)) visibility.set(column.index, !!column.hidden);
+        column.hidden = true;
+        column.rowGroup = true;
+        column.rowGroupOrder = index;
+      });
+
+      if(me.rowGroupType === 'column'){
+        const generated = me.$rowGroupColumn;
+        if(generated){
+          const index = me.columns.indexOf(generated);
+          if(next.length) generated.hidden = false;
+          if(next.length && index === -1){
+            const at = me.columns[0]?.type === 'order' ? 1 : 0;
+            generated.hidden = false;
+            me.columns.splice(at, 0, generated);
+            me.columnIdsMap.set(generated.id, generated);
+          } else if(!next.length && index !== -1){
+            me.columns.splice(index, 1);
+            me.columnIdsMap.delete(generated.id);
+          }
+        }
+      } else if(me.columnOrder){
+        me.columnOrder.hidden = !!next.length;
+      }
+
+      me.syncRowGroupBarOrder(candidates);
+      me.gridEl.classList.toggle(Fancy.cls.ROW_GROUPING, !!next.length);
+      me.store.aggregations = me.columns.filter(column => column.agFn && column.index !== undefined).map(column => ({
+        index: column.index,
+        fn: column.agFn
+      }));
+
+      me.columns = me.orderPinnedColumns(me.columns);
+      me.reSetColumnsIdIndexMap();
+      if(me.flexAmount) me.calcFlexColumns();
+      me.reCalcColumnsPositions();
+      const scroller = me.scroller;
+      const oldLeft = scroller.scrollLeft;
+      me.updateWidth();
+      const geometry = me.getPinnedGeometry();
+      scroller.horizontalScrollContainerEl.scrollLeft = oldLeft;
+      scroller.scrollLeft = scroller.horizontalScrollContainerEl.scrollLeft;
+      me.headerEl.scrollLeft = scroller.scrollLeft;
+      me.bodyInnerEl.scrollLeft = scroller.scrollLeft;
+      if(me.filterBarEl) me.filterBarEl.scrollLeft = scroller.scrollLeft;
+      scroller.calcViewRange();
+      me.updatePinnedLayout(geometry);
+      me.renderVisibleHeaderCells();
+      if(me.filterBar) me.renderVisibleFilterBarCells();
+      me.updatePinnedHeaderControls();
+      me.reConfigRowGroups();
+      return true;
+    },
+    syncRowGroupBarOrder(columns){
+      const me = this;
+
+      const oldItems = new Map((me.rowGroupBarItemColumns || []).map((column, i) => [column.index, me.rowGroupBarItems[i]]));
+      const first = new Map();
+      oldItems.forEach((item, index) => {
+        first.set(index, item.getBoundingClientRect().left);
+        item.$groupOrderAnimation?.cancel();
+      });
+      const keep = new Set(columns.map(column => column.index));
+      oldItems.forEach((item, index) => {
+        if(!keep.has(index)) item.remove();
+      });
+      me.rowGroupBarItems = [];
+      me.rowGroupBarItemColumns = [];
+      columns.forEach((column, position) => {
+        const item = oldItems.get(column.index) || me.generateRowGroupBarItemEl(column);
+        if(me.rowGroupBarSeparator){
+          const selector = '.' + Fancy.cls.SVG_CHEVRON_RIGHT;
+          const separator = item.querySelector(selector);
+          if(position === 0) separator?.remove();
+          else if(!separator){
+            const el = Fancy.span([Fancy.cls.SVG_ITEM, Fancy.cls.SVG_CHEVRON_RIGHT]);
+            el.innerHTML = Fancy.svg.chevronRight;
+            item.prepend(el);
+          }
+        }
+        me.rowGroupBarItems.push(item);
+        me.rowGroupBarItemColumns.push(column);
+        me.rowGroupBarEl.appendChild(item);
+      });
+      me.reSetRowGroupOrderIndex();
+      delete me.activeRowGroupBarItemEl;
+      me.rowGroupBarEmptyTextEl.style.setProperty('display', columns.length ? 'none' : '');
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        columns.forEach((column, index) => {
+          const item = me.rowGroupBarItems[index];
+          const delta = first.get(column.index) - item.getBoundingClientRect().left;
+          if(Number.isFinite(delta) && delta && item.animate){
+            item.$groupOrderAnimation = item.animate([{
+              transform: 'translateX(' + delta + 'px)'
+            }, {
+              transform: 'translateX(0)'
+            }], {
+              duration: 210,
+              easing: 'cubic-bezier(.2,.8,.2,1)'
+            });
+          }
+        });
+      }
+    },
     reConfigRowGroups(){
       const me = this;
+
       const store = me.store;
       const scroller = me.scroller;
       let rowGroups = [];
@@ -8818,6 +9356,7 @@ Fancy.copyText = (text) => {
     },
     onRowGroupBarItemDragElMouseDown(event){
       const me = this;
+
       const groupItemEl = event.target.closest(`.${ROW_GROUP_BAR_ITEM_CONTAINER}`);
       const rowGroupOrderIndex = Number(groupItemEl.getAttribute('row-group-order-index'));
       const column = me.rowGroupBarItemColumns[rowGroupOrderIndex];
@@ -8848,14 +9387,17 @@ Fancy.copyText = (text) => {
           inBar
         } = me.columnDragging;
 
-        if(dragItemFromRowGroupBar && !inBar){
+        if(dragItemFromRowGroupBar && !inBar && me.sideBarTabs?.includes('groups')){
+          const next = me.rowGroupBarItemColumns.filter(column => column !== columnDragging.column).map(column => column.index);
+          setTimeout(() => me.setRowGroups(next), 1);
+        } else if(dragItemFromRowGroupBar && !inBar){
           me.showColumn(columnDragging.column, true);
           //me.onRowGroupBarMouseLeave(event);
           me.removeGroupInBar(columnDragging.column);
           setTimeout(() => {
             me.reConfigRowGroups();
 
-            if (me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
+            if(me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
           }, 1);
         } else {
           me.activeRowGroupBarItemEl.classList.remove(ROW_GROUP_BAR_ITEM_ACTIVE);
@@ -8907,8 +9449,14 @@ Fancy.copyText = (text) => {
     },
     onRowGroupBarItemRemoveClick(event){
       const me = this;
+
       const groupItemEl = event.target.closest(`.${ROW_GROUP_BAR_ITEM_CONTAINER}`);
       const rowGroupOrderIndex = Number(groupItemEl.getAttribute('row-group-order-index'));
+      if(me.sideBarTabs?.includes('groups')){
+        const column = me.rowGroupBarItemColumns[rowGroupOrderIndex];
+        if(column) me.setRowGroups(me.store.rowGroups.filter(index => index !== column.index));
+        return;
+      }
       const groupItemToRemove = me.rowGroupBarItems.splice(rowGroupOrderIndex, 1)[0];
       const column = me.rowGroupBarItemColumns.splice(rowGroupOrderIndex, 1)[0];
 
@@ -8931,7 +9479,7 @@ Fancy.copyText = (text) => {
       me.reSetRowGroupOrderIndex();
       me.reConfigRowGroups();
 
-      if (me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
+      if(me.store.rowGroups.length === 0 && me.$rowGroupColumn) me.removeColumn(me.$rowGroupColumn);
     },
     reSetRowGroupOrderIndex(){
       this.rowGroupBarItems.forEach((item, index) => {
@@ -9896,7 +10444,8 @@ Fancy.copyText = (text) => {
    */
   const GridMixinKeyNavigation = {
     initKeyNavigation(){
-      document.body.addEventListener('keydown', this.onKeyDown.bind(this));
+      this.keyNavigationHandler = this.onKeyDown.bind(this);
+      document.body.addEventListener('keydown', this.keyNavigationHandler);
     },
     onKeyDown(event){
       const me = this;
@@ -10424,7 +10973,7 @@ Fancy.copyText = (text) => {
       let columnsWidthWithoutFlex = 0;
 
       if(width === undefined){
-        const rect = me.containerEl.getBoundingClientRect();
+        const rect = (me.sideBarHostEl || me.containerEl).getBoundingClientRect();
         width = rect.width;
       }
 
@@ -10943,7 +11492,8 @@ Fancy.copyText = (text) => {
     FILTER_FIELD_COMBO_CONTAINER,
     INPUT_CHECKBOX,
     BBAR,
-    BUTTON
+    BUTTON,
+    SIDE_FILTER_POPUP
   } = Fancy.cls;
 
   const FancyIconSignPaths = {
@@ -11095,23 +11645,26 @@ Fancy.copyText = (text) => {
     uns(){
       this.abortController.abort();
     }
-    destroy() {
+    destroy(){
       const me = this;
 
+      me.destroyed = true;
       me.uns();
-      me.destroyComboList();
+      me.closePopups();
       me.el.remove();
     }
-    signClick(e) {
+    signClick(e){
       const me = this;
 
+      if(me.destroyed) return;
       if(!me.column.type){
         console.warn('FG-Grid: To use column header filter, column type should be set');
         return;
       }
 
-      if (!me.elComboList) {
+      if(!me.elComboList?.isConnected){
         requestAnimationFrame(() => {
+          if(me.destroyed || !me.el.isConnected) return;
           me.hideAllOpenedComboList();
           me.showComboList();
         });
@@ -11119,11 +11672,12 @@ Fancy.copyText = (text) => {
         me.destroyComboList();
       }
     }
-    buttonClick() {
+    buttonClick(){
       const me = this;
 
-      if (!me.elComboButtonList) {
+      if(!me.elComboButtonList?.isConnected){
         requestAnimationFrame(() => {
+          if(me.destroyed || !me.el.isConnected) return;
           me.hideAllOpenedComboList();
           me.showComboButtonList();
         });
@@ -11131,8 +11685,9 @@ Fancy.copyText = (text) => {
         me.destroyComboButtonList();
       }
     }
-    showComboButtonList() {
+    showComboButtonList(){
       const me = this;
+
       const elRect = me.el.getBoundingClientRect();
       let top = elRect.top + window.scrollY - 1 + elRect.height;
       let left = elRect.left + window.scrollX;
@@ -11152,26 +11707,21 @@ Fancy.copyText = (text) => {
         position: 'static'
       });
 
-      me.itemsMap = new Map();
-
-      if(me.items === undefined){
-        me.generateItems();
-      }
-
-      comboEl.innerHTML = me.items.map(item => {
-        const hidden = item.hidden;
-        const innerHTML = [
-          `<div value="${item.value}" class="${FIELD_COMBO_LIST_ITEM} ${hidden? 'HIDDEN' : ''}">`
-        ];
-
-        me.itemsMap.set(String(item.text), item);
-
-        innerHTML.push(`<input class="${INPUT_CHECKBOX}" type="checkbox" ${item.checked === false? '' : 'checked'}>`);
-        innerHTML.push(`<div class="${FIELD_COMBO_LIST_ITEM_TEXT}">${item.text || '&nbsp;'}</div>`);
-        innerHTML.push('</div>');
-
-        return innerHTML.join('');
-      }).join('');
+      if(me.items === undefined) me.generateItems();
+      const fragment = document.createDocumentFragment();
+      me.items.forEach(item => {
+        const itemEl = div(FIELD_COMBO_LIST_ITEM);
+        itemEl.$filterItem = item;
+        itemEl.setAttribute('value', String(item.value));
+        if(item.hidden) itemEl.style.display = 'none';
+        const check = checkbox(INPUT_CHECKBOX);
+        check.checked = item.checked !== false;
+        const text = div(FIELD_COMBO_LIST_ITEM_TEXT);
+        text.textContent = String(item.text ?? '');
+        itemEl.append(check, text);
+        fragment.append(itemEl);
+      });
+      comboEl.append(fragment);
 
       const searchField = input(FILTER_FIELD_INPUT, {});
       searchField.setAttribute('placeholder', me.lang.search);
@@ -11184,7 +11734,7 @@ Fancy.copyText = (text) => {
         justifyContent: 'flex-end'
       });
 
-      const selectButtonEl = div(BUTTON,{
+      const selectButtonEl = div(BUTTON, {
         marginRight: '3px',
         display: 'flex',
         gap: '3px',
@@ -11219,49 +11769,72 @@ Fancy.copyText = (text) => {
 
       document.body.appendChild(containerEl);
       me.elComboButtonList = containerEl;
-      me.onDocMouseDownFn = me.onDocMouseDown.bind(this);
+      me.registerPopup(containerEl);
+    }
+    registerPopup(el){
+      const me = this;
 
+      el.$filterFieldOwner = me;
+      me.onDocMouseDownFn ||= me.onDocMouseDown.bind(me);
       document.addEventListener('mousedown', me.onDocMouseDownFn);
+      if(!me.sideBar) return;
+      el.classList.add(SIDE_FILTER_POPUP);
+      el.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if(event.key === 'Escape') me.closePopups();
+      });
+      const rect = el.getBoundingClientRect();
+      const anchor = me.el.getBoundingClientRect();
+      el.style.left = Math.max(window.scrollX + 4, Math.min(window.scrollX + anchor.left, window.scrollX + window.innerWidth - rect.width - 4)) + 'px';
+      if(rect.bottom > window.innerHeight - 4 && anchor.top > rect.height){
+        el.style.top = (window.scrollY + anchor.top - rect.height + 1) + 'px';
+      }
     }
     hideAllOpenedComboList(){
-      document.body.querySelectorAll(`.${FILTER_FIELD_LIST}`).forEach(el => {
-        el.remove();
+      document.body.querySelectorAll(`.${FILTER_FIELD_LIST},.${FILTER_FIELD_COMBO_CONTAINER}`).forEach(el => {
+        if(el.$filterFieldOwner) el.$filterFieldOwner.closePopups();
+        else el.remove();
       });
+    }
+    closePopups(){
+      const me = this;
 
-      document.body.querySelectorAll(`.${FILTER_FIELD_COMBO_CONTAINER}`).forEach(el => {
-        el.remove();
-      });
-
-      delete this.elComboList;
-      delete this.elComboButtonList;
+      me.destroyComboList();
+      me.destroyComboButtonList();
+      if(me.onDocMouseDownFn) document.removeEventListener('mousedown', me.onDocMouseDownFn);
     }
     destroyComboButtonList(){
       this.elComboButtonList?.remove();
       delete this.elComboButtonList;
+      if(!this.elComboList && this.onDocMouseDownFn) document.removeEventListener('mousedown', this.onDocMouseDownFn);
     }
     #onFocus(event){
       const me = this;
 
       me.onFocus?.();
     }
-    onInput(event) {
+    onInput(event){
       const me = this;
+
+      if(me.destroyed) return;
       const sign = me.sign || me.defaultSign;
       const value = event.target.value;
 
       !me.preventFire && me.onChange?.(value, sign, me.column, me.signWasChanged);
       delete me.signWasChanged;
     }
-    destroyComboList() {
+    destroyComboList(){
       this.elComboList?.remove();
       delete this.elComboList;
+      if(!this.elComboButtonList && this.onDocMouseDownFn) document.removeEventListener('mousedown', this.onDocMouseDownFn);
     }
-    showComboList() {
+    showComboList(){
       const me = this;
+
       const elRect = me.el.getBoundingClientRect();
       const elSignRect = me.elSign.getBoundingClientRect();
       const top = elSignRect.top + window.scrollY - 1 + elSignRect.height;
-      const left = elSignRect.left;
+      const left = elSignRect.left + window.scrollX;
       let width = elRect.width;
 
       if(width < me.minListWidth){
@@ -11297,7 +11870,7 @@ Fancy.copyText = (text) => {
 
         innerHTML.push('<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align: middle; fill: currentcolor;">');
 
-        switch (sign) {
+        switch(sign){
           case 'Clear':
           case 'Contains':
           case 'Not Contains':
@@ -11346,11 +11919,7 @@ Fancy.copyText = (text) => {
       el.addEventListener('click', me.onListClick.bind(this));
       document.body.appendChild(el);
       me.elComboList = el;
-      me.onDocMouseDownFn = me.onDocMouseDown.bind(this);
-
-      document.addEventListener('mousedown', me.onDocMouseDownFn, {
-        once: true
-      });
+      me.registerPopup(el);
     }
     onDocMouseDown(e) {
       const me = this;
@@ -11374,14 +11943,14 @@ Fancy.copyText = (text) => {
       }
 
       const itemEl = e.target.closest(`.${FIELD_COMBO_LIST_ITEM}`);
-      const textEl = itemEl.querySelector(`.${FIELD_COMBO_LIST_ITEM_TEXT}`);
+      if(!itemEl) return;
       const input = itemEl.querySelector('input');
 
       if(e.target.classList.contains(FIELD_COMBO_LIST_ITEM)){
         input.checked = !input.checked;
       }
 
-      const item = me.itemsMap.get(textEl.innerHTML);
+      const item = itemEl.$filterItem;
       item.checked = input.checked;
 
       me.updateSelectAllCheckBox();
@@ -11395,21 +11964,24 @@ Fancy.copyText = (text) => {
         me.input.value = '';
         values = [];
       } else {
-        const keysAsString = [ ...checkedMap.keys() ].join(',');
+        const keysAsString = [...checkedMap.keys()].join(',');
 
         me.input.value = `(${checkedMap.size}) ${keysAsString}`;
       }
 
       me.onChangeValues(values, '=', me.column);
     }
-    onListClick(e) {
+    onListClick(e){
       const me = this;
+
       const itemEl = e.target.closest(`.${FILTER_FIELD_LIST_ITEM}`);
+      if(!itemEl) return;
       let sign = itemEl.getAttribute('sign');
+      const wasList = me.$replacedSign === 'List' || me.sign === 'in';
 
       me.destroyComboList();
 
-      switch(sign) {
+      switch(sign){
         case 'T':
           sign = 'Contains';
           me.$replacedSign = 'T';
@@ -11424,6 +11996,14 @@ Fancy.copyText = (text) => {
           break;
         default:
           delete me.$replacedSign;
+          if(wasList && sign !== 'List'){
+            if(Array.isArray(me.column.filters?.value)) delete me.column.filters.value;
+            me.items?.forEach(item => {
+              item.checked = true;
+              delete item.hidden;
+            });
+            me.sign = 'in';
+          }
           if(me.setSign(sign) !== false){
             me.setValue('');
           }
@@ -11449,6 +12029,30 @@ Fancy.copyText = (text) => {
       fire && me.onChange?.(value, sign, me.column, me.signWasChanged);
       delete me.signWasChanged;
     }
+    setFilterState(filter){
+      const me = this;
+
+      const sign = filter?.sign || '=';
+      const value = filter?.value ?? '';
+      me.sign = sign;
+      delete me.$replacedSign;
+      if(Array.isArray(value)){
+        me.$replacedSign = 'List';
+        me.input.value = value.length ? '(' + value.length + ') ' + value.join(', ') : '';
+      } else if(me.column.type === 'boolean' && (value === true || value === false || value === 'true' || value === 'false')){
+        me.$replacedSign = value === true || value === 'true' ? 'T' : 'F';
+        me.input.value = me.$replacedSign === 'T' ? me.lang.sign.t : me.lang.sign.f;
+      } else me.input.value = value;
+      me.updateUI(FancySignText[sign] || 'Contains');
+      delete me.signWasChanged;
+      if(me.items){
+        const selected = Array.isArray(value) ? new Set(value.map(v => String(v).toLocaleLowerCase())) : null;
+        me.items.forEach(item => {
+          item.checked = selected ? selected.has(String(item.value).toLocaleLowerCase()) : true;
+          delete item.hidden;
+        });
+      }
+    }
     clearValue(preventFire = false) {
       const me = this;
 
@@ -11457,8 +12061,9 @@ Fancy.copyText = (text) => {
       me.setSign('Clear');
       delete me.preventFire;
     }
-    setSign(sign) {
+    setSign(sign){
       const me = this;
+
       const prevSign = me.sign;
 
       if(prevSign === FancyTextSign[sign] && sign !== 'Clear' && me.column.type !== 'boolean'){
@@ -11473,7 +12078,7 @@ Fancy.copyText = (text) => {
       if(prevSign !== me.sign){
         if(Array.isArray(me.column.filters?.value)){
           delete me.column.filters.value;
-          me.items.forEach(item => {
+          me.items?.forEach(item => {
             delete item.checked;
           });
         }
@@ -11581,11 +12186,13 @@ Fancy.copyText = (text) => {
     }
     onInputKeyDown(event){
       const me = this;
+
+      if(!me.elComboButtonList || me.destroyed) return;
       const value = String(event.target.value).toLocaleLowerCase();
       const hiddenMap = new Map();
 
       me.items.forEach(item => {
-        if(!String(item.text).toLocaleLowerCase().includes(value)) {
+        if(!String(item.text).toLocaleLowerCase().includes(value)){
           item.hidden = true;
           hiddenMap.set(String(item.text), true);
         } else {
@@ -11594,7 +12201,7 @@ Fancy.copyText = (text) => {
       });
 
       me.elComboButtonList.querySelectorAll(`.${FIELD_COMBO_LIST_ITEM_TEXT}`).forEach(item => {
-        const value = item.innerHTML;
+        const value = item.textContent;
         item.parentElement.style.display = hiddenMap.has(value) ? 'none' : '';
       });
 
@@ -11602,24 +12209,25 @@ Fancy.copyText = (text) => {
     }
     onButtonSelectAllClick(e){
       const me = this;
+
       const selectCheckBox = me.selectCheckBox;
       const isCheckBox = e.target.classList.contains(INPUT_CHECKBOX);
       const newValue = isCheckBox ? selectCheckBox.checked : !selectCheckBox.checked;
       selectCheckBox.checked = newValue;
       me.selectCheckBox.indeterminate = false;
-      const changedItemsMap = {};
+      const changedItemsMap = new Set();
 
       me.items.forEach(item => {
         if(!item.hidden){
           item.checked = newValue;
-          changedItemsMap[item.value] = true;
+          changedItemsMap.add(String(item.value));
         }
       });
 
       me.elComboButtonList.querySelectorAll('input').forEach(item => {
         const parent = item.parentElement;
         const value = parent.getAttribute('value');
-        if(changedItemsMap[value] === true){
+        if(changedItemsMap.has(value)){
           item.checked = newValue;
         }
       });
@@ -11635,7 +12243,7 @@ Fancy.copyText = (text) => {
         me.input.value = '';
         me.onChangeValues([], '=', me.column);
       } else {
-        const keysAsString = [ ...checkedMap.keys() ].join(',');
+        const keysAsString = [...checkedMap.keys()].join(',');
 
         me.input.value = `(${checkedMap.size}) ${keysAsString}`;
         me.onChangeValues(values, '=', me.column);
@@ -11723,6 +12331,7 @@ Fancy.copyText = (text) => {
     }
     getVisibleCheckedUncheckedMap(){
       const me = this;
+
       const checkedMap = new Map();
       const uncheckedMap = new Map();
 
@@ -11732,43 +12341,38 @@ Fancy.copyText = (text) => {
         }
 
         if(item.checked === false){
-          uncheckedMap.set(item.text, true);
+          uncheckedMap.set(item.value, true);
         } else {
-          checkedMap.set(item.text, true);
+          checkedMap.set(item.value, true);
         }
       });
 
       return {
         checkedMap,
         uncheckedMap
-      }
+      };
     }
     getCheckedUncheckedMap(){
       const me = this;
+
       const checkedMap = new Map();
       const uncheckedMap = new Map();
 
       me.items.forEach(item => {
         if(item.checked === false){
-          uncheckedMap.set(item.text, true);
+          uncheckedMap.set(item.value, true);
         } else {
-          checkedMap.set(item.text, true);
+          checkedMap.set(item.value, true);
         }
       });
 
       return {
         checkedMap,
         uncheckedMap
-      }
+      };
     }
     getCheckedValues(){
-      const {
-        checkedMap
-      } = this.getCheckedUncheckedMap();
-
-      const values = Array.from(checkedMap.keys());
-
-      return values;
+      return this.items.filter(item => item.checked !== false).map(item => item.value);
     }
   }
 
@@ -12233,6 +12837,1869 @@ Fancy.copyText = (text) => {
   }
 
   Fancy.ComboField = Combo;
+})();
+
+(() => {
+  const {
+    DOCK_SIDE,
+    LEGACY_TOP,
+    SIDE_ACTIVE,
+    SIDE_BUTTON,
+    SIDE_CLOSED,
+    SIDE_COLUMN,
+    SIDE_COLUMN_LABEL,
+    SIDE_CONTENT,
+    SIDE_DOCK,
+    SIDE_DRAGGABLE,
+    SIDE_DROP_TARGET,
+    SIDE_EMPTY,
+    SIDE_FILTER_INDICATOR,
+    SIDE_FILTER_ITEM,
+    SIDE_FILTER_ITEM_HEADING,
+    SIDE_FILTER_LIST,
+    SIDE_FILTER_POPUP,
+    SIDE_GROUP_ACTIONS,
+    SIDE_GROUP_ADD,
+    SIDE_GROUP_CHOICE,
+    SIDE_GROUP_CHOICES,
+    SIDE_GROUP_DRAGGING,
+    SIDE_GROUP_DROP_ACTIVE,
+    SIDE_GROUP_GRIP,
+    SIDE_GROUP_HINT,
+    SIDE_GROUP_ITEM,
+    SIDE_GROUP_LABEL,
+    SIDE_GROUP_LIST,
+    SIDE_GROUP_NAME,
+    SIDE_GROUP_OPTIONS,
+    SIDE_GROUP_PICKER,
+    SIDE_GROUP_STATUS,
+    SIDE_HEADING,
+    SIDE_LAYOUT,
+    SIDE_LEFT,
+    SIDE_MUTED,
+    SIDE_NATIVE_FIELD,
+    SIDE_NATIVE_FILTER_ICON,
+    SIDE_PANEL,
+    SIDE_RAIL,
+    SIDE_RESIZE,
+    SIDE_RESIZING,
+    SIDE_SEARCH,
+    SIDE_SORTER_ITEM,
+    SIDE_SORTER_LIST,
+    SIDE_SUMMARY,
+    SIDE_TAB,
+    SIDE_TAB_COUNT,
+    SIDE_TAB_HAS_SETTINGS,
+    SIDE_TAB_LABEL,
+    SIDE_TOP,
+    SIDE_TOP_ABOVE,
+    TOOL_ABOVE,
+    TOOL_LAYER
+  } = Fancy.cls;
+
+  const {
+    div,
+    input,
+    newElement,
+    span
+  } = Fancy;
+
+  const tabs = ['columns', 'filters', 'groups', 'sorters'];
+  const icons = {
+    columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
+    sorters: 'M8 3v18M4 7l4-4 4 4M16 21V3M12 17l4 4 4-4',
+    close: 'M6 6l12 12M18 6L6 18',
+    up: 'M6 14l6-6 6 6',
+    down: 'M6 10l6 6 6-6',
+    plus: 'M12 5v14M5 12h14'
+  };
+  const createElement = (tag, cls, text) => {
+    const el = Fancy.newElement(tag, cls || []);
+
+    if(text !== undefined) el.textContent = text;
+
+    return el;
+  };
+  const createIcon = name => {
+    if(['filters', 'chevron', 'groups', 'drag', 'remove'].includes(name)){
+      const template = document.createElement('template');
+      template.innerHTML = Fancy.svg[{
+        filters: 'filter',
+        chevron: 'chevronRight',
+        groups: 'group',
+        drag: 'groupCellDrag',
+        remove: 'remove'
+      } [name]];
+      const svgEl = template.content.firstElementChild;
+      svgEl.classList.add(SIDE_NATIVE_FILTER_ICON);
+      svgEl.setAttribute('aria-hidden', 'true');
+      return svgEl;
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', icons[name]);
+    svg.append(path);
+    return svg;
+  };
+  const createButton = (label, action, glyph) => {
+    const el = newElement('button', SIDE_BUTTON);
+    el.type = 'button';
+    if(glyph){
+      el.append(createIcon(glyph));
+      el.title = label;
+      el.setAttribute('aria-label', label);
+    } else el.textContent = label;
+    el.addEventListener('click', action);
+    return el;
+  };
+  const createSearchField = (value, placeholder, onInput) => {
+    const el = input(SIDE_SEARCH);
+    el.type = 'search';
+    el.placeholder = placeholder;
+    el.setAttribute('aria-label', placeholder);
+    el.value = value;
+    el.addEventListener('input', () => onInput(el.value));
+    return el;
+  };
+  const getColumnTitle = column => String(column.title ?? column.index ?? column.id);
+  /**
+   * @mixin ToolPanelMixin
+   */
+  const ToolPanelMixin = {
+    initSideBar(config, mount, bar){
+      const me = this;
+
+      me.bar = bar;
+      me.id = me.grid.id + '-tools-' + (bar ? 'bar-' + bar.id : 'side-' + (config.position || 'right'));
+      me.sideBarTabs = (config.panels || tabs).filter((tab, i, all) => tabs.includes(tab) && (tab !== 'groups' || me.grid.rowGroupBar) && all.indexOf(tab) === i);
+      if(!me.sideBarTabs.length) return;
+      me.sideBarActive = me.sideBarTabs.includes(config.defaultPanel) ? config.defaultPanel : null;
+      me.sideBarWidth = Math.max(190, Math.min(480, Number(config.width) || 260));
+      me.sideBarPosition = ['left', 'right', 'top'].includes(config.position) ? config.position : 'right';
+      me.sideBarQueries = {
+        columns: '',
+        filters: '',
+        groups: '',
+        sorters: ''
+      };
+      me.sideBarFilterDrafts = new Map();
+      me.sideBarFilterRows = new Map();
+      me.sideBarEl = div(SIDE_LAYOUT);
+      me.sideBarEl.classList.add(bar ? TOOL_LAYER : me.sideBarPosition === 'top' ? LEGACY_TOP : DOCK_SIDE);
+      me.sideBarEl.classList.toggle(SIDE_LEFT, me.sideBarPosition === 'left');
+      me.sideBarEl.classList.toggle(SIDE_TOP, me.sideBarPosition === 'top');
+      me.sideBarDockEl = newElement('aside', SIDE_DOCK);
+      me.sideBarDockEl.setAttribute('aria-label', 'Grid tools');
+      me.sideBarDockEl.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if(e.key === 'Escape') me.closeSideBar();
+      });
+      me.sideBarDockEl.style.setProperty('--fg-side-width', me.sideBarWidth + 'px');
+      me.sideBarPanelEl = newElement('section', SIDE_PANEL);
+      me.sideBarPanelEl.id = me.id + '-side-panel';
+      me.sideBarRailEl = newElement('nav', SIDE_RAIL);
+      me.sideBarRailEl.setAttribute('aria-label', 'Tool panels');
+      me.sideBarButtons = new Map();
+      me.sideBarBadges = new Map();
+      for(const tab of me.sideBarTabs){
+        const label = tab[0].toUpperCase() + tab.slice(1);
+        const el = createButton(label, () => me.toggleSideBar(tab), tab);
+        el.classList.add(SIDE_TAB);
+        el.append(createElement('span', SIDE_TAB_LABEL, label));
+        if(me.sideBarPosition === 'top'){
+          const badge = span(SIDE_TAB_COUNT);
+          badge.hidden = true;
+          el.append(badge);
+          me.sideBarBadges.set(tab, badge);
+        }
+        el.setAttribute('aria-controls', me.sideBarPanelEl.id);
+        el.addEventListener('keydown', event => {
+          if(event.key === 'Escape'){
+            event.stopPropagation();
+            me.closeSideBar();
+          }
+        });
+        me.sideBarButtons.set(tab, el);
+        me.sideBarRailEl.append(el);
+      }
+      me.sideBarHandleEl = div(SIDE_RESIZE);
+      me.sideBarHandleEl.setAttribute('role', 'separator');
+      me.sideBarHandleEl.setAttribute('aria-label', 'Resize tool panel');
+      me.sideBarHandleEl.setAttribute('aria-orientation', 'vertical');
+      me.sideBarHandleEl.tabIndex = 0;
+      me.sideBarHandleEl.addEventListener('keydown', e => {
+        if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const direction = me.sideBarPosition === 'right' ? -1 : 1;
+        me.setSideBarWidth(me.sideBarWidth + (e.key === 'ArrowRight' ? 16 : -16) * direction);
+      });
+      me.sideBarHandleEl.addEventListener('pointerdown', e => {
+        if(e.button !== 0) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = me.sideBarPanelEl.getBoundingClientRect().width;
+        const direction = me.sideBarPosition === 'right' ? -1 : 1;
+        const handle = me.sideBarHandleEl;
+        me.sideBarDockEl.classList.add(SIDE_RESIZING);
+        handle.setPointerCapture(e.pointerId);
+        const move = event => me.setSideBarWidth(startWidth + (event.clientX - startX) * direction);
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('lostpointercapture', () => {
+          handle.removeEventListener('pointermove', move);
+          me.sideBarDockEl.classList.remove(SIDE_RESIZING);
+        }, {
+          once: true
+        });
+      });
+      me.sideBarDockEl.append(me.sideBarHandleEl, me.sideBarPanelEl, me.sideBarRailEl);
+      me.sideBarEl.append(me.sideBarDockEl);
+      mount.append(me.sideBarEl);
+      if(me.sideBarPosition === 'top'){
+        me.sideBarHandleEl.hidden = true;
+        me.sideBarOutsideHandler = event => {
+          if(!me.sideBarActive || me.sideBarPanelEl.contains(event.target) || [...me.sideBarButtons.values()].some(buttonEl => buttonEl.contains(event.target))) return;
+          const popup = event.target.closest?.(`.${SIDE_FILTER_POPUP}`);
+          // The shared filter component renders its condition/list menus in document.body.
+          if(popup && [...me.sideBarFilterRows.values()].some(entry => entry.field === popup.$filterFieldOwner)) return;
+          me.closeSideBar();
+        };
+        document.addEventListener('pointerdown', me.sideBarOutsideHandler);
+        me.sideBarTopObserver = new ResizeObserver(() => me.positionSideBarPopover());
+        me.sideBarTopObserver.observe(me.sideBarEl);
+        me.sideBarTopObserver.observe(me.sideBarDockEl);
+        if(bar) me.sideBarTopObserver.observe(bar.el);
+        me.sideBarRailScrollHandler = () => me.positionSideBarPopover();
+        me.sideBarRailEl.addEventListener('scroll', me.sideBarRailScrollHandler);
+        me.sideBarWindowResizeHandler = () => me.positionSideBarPopover();
+        window.addEventListener('resize', me.sideBarWindowResizeHandler);
+      }
+      me.updateSideBarBadges();
+      me.updateSideBarLayout();
+      if(bar) me.sideBarRailEl.hidden = true;
+    },
+    updateSideBarLayout(){
+      const me = this;
+
+      if(!me.sideBarEl) return;
+      const closed = !me.sideBarActive;
+      me.sideBarDockEl.classList.toggle(SIDE_CLOSED, closed);
+      me.sideBarPanelEl.inert = closed;
+      me.sideBarPanelEl.setAttribute('aria-hidden', String(closed));
+      me.sideBarHandleEl.setAttribute('aria-hidden', String(closed));
+      me.sideBarHandleEl.tabIndex = closed || me.sideBarPosition === 'top' ? -1 : 0;
+      me.sideBarHandleEl.setAttribute('aria-valuenow', me.sideBarWidth);
+      me.sideBarHandleEl.setAttribute('aria-valuemin', '190');
+      me.sideBarHandleEl.setAttribute('aria-valuemax', '480');
+      me.sideBarButtons.forEach((el, tab) => {
+        el.classList.toggle(SIDE_ACTIVE, tab === me.sideBarActive);
+        el.setAttribute('aria-expanded', String(tab === me.sideBarActive));
+      });
+      me.positionSideBarPopover();
+    },
+    positionSideBarPopover(){
+      const me = this;
+
+      if(me.sideBarPosition !== 'top' || !me.sideBarActive || !me.sideBarEl?.isConnected) return;
+      if(me.bar){
+        const root = me.grid.sideBarEl.getBoundingClientRect();
+        const trigger = me.sideBarButtons.get(me.sideBarActive)?.getBoundingClientRect();
+        if(!trigger || root.width < 12) return;
+        const width = Math.min(me.sideBarWidth, Math.max(0, root.width - 12));
+        const clamp = (n, min, max) => Math.max(min, Math.min(n, Math.max(min, max)));
+        const above = Math.min(trigger.top, window.innerHeight) - Math.max(root.top, 0) - 8;
+        const below = Math.min(root.bottom, window.innerHeight) - trigger.bottom - 8;
+        const up = below < 140 && above > below;
+        const x = clamp(trigger.left - root.left, 5, root.width - width - 5);
+        const y = up ? trigger.top - root.top - 4 : trigger.bottom - root.top + 4;
+        const height = Math.max(100, Math.min(460, up ? above : below));
+        me.sideBarDockEl.classList.toggle(TOOL_ABOVE, up);
+        const style = me.sideBarDockEl.style;
+        style.setProperty('--fg-side-popover-left', x + 'px');
+        style.setProperty('--fg-tool-y', y + 'px');
+        style.setProperty('--fg-side-popover-height', height + 'px');
+        style.setProperty('--fg-tool-root-height', root.height + 'px');
+        return;
+      }
+      const dock = me.sideBarDockEl.getBoundingClientRect();
+      const layout = me.grid.sideBarEl.getBoundingClientRect();
+      const trigger = me.sideBarButtons.get(me.sideBarActive)?.getBoundingClientRect();
+      if(!trigger || dock.width < 12) return;
+      const width = Math.min(me.sideBarWidth, Math.max(0, dock.width - 12));
+      const left = Math.max(5, Math.min(trigger.left - dock.left, dock.width - width - 5));
+      const viewportHeight = window.innerHeight;
+      const below = Math.min(layout.bottom, viewportHeight) - dock.bottom - 10;
+      const above = dock.top - 10;
+      const openAbove = below < 160 && above > below && above > 160;
+      const available = openAbove ? above : below;
+      me.sideBarDockEl.classList.toggle(SIDE_TOP_ABOVE, openAbove);
+      me.sideBarDockEl.style.setProperty('--fg-side-popover-left', left + 'px');
+      me.sideBarDockEl.style.setProperty('--fg-side-popover-height', Math.max(120, Math.min(460, available)) + 'px');
+    },
+    updateSideBarBadges(){
+      const me = this;
+
+      if(me.sideBarPosition !== 'top' || !me.sideBarBadges?.size) return;
+      const counts = {
+        columns: me.getSideBarColumns().filter(column => column.hidden && !me.grid.store.rowGroups.includes(column.index)).length,
+        filters: me.grid.store.filters.length,
+        groups: me.grid.store.rowGroups.length,
+        sorters: me.grid.store.sorters.length
+      };
+      me.sideBarBadges.forEach((badge, tab) => {
+        const count = counts[tab] || 0;
+        badge.textContent = String(count);
+        badge.hidden = !count;
+        me.sideBarButtons.get(tab).classList.toggle(SIDE_TAB_HAS_SETTINGS, !!count);
+        const label = tab[0].toUpperCase() + tab.slice(1);
+        const meaning = tab === 'columns' ? ' hidden' : tab === 'groups' ? ' levels' : ' active';
+        me.sideBarButtons.get(tab).setAttribute('aria-label', label + (count ? ', ' + count + meaning : ''));
+      });
+    },
+    destroySideBarTop(){
+      const me = this;
+
+      if(me.sideBarOutsideHandler) document.removeEventListener('pointerdown', me.sideBarOutsideHandler);
+      if(me.sideBarWindowResizeHandler) window.removeEventListener('resize', me.sideBarWindowResizeHandler);
+      if(me.sideBarRailScrollHandler) me.sideBarRailEl?.removeEventListener('scroll', me.sideBarRailScrollHandler);
+      me.sideBarTopObserver?.disconnect();
+    },
+    setSideBarWidth(width){
+      const me = this;
+
+      if(!me.sideBarEl || !Number.isFinite(width)) return;
+      me.sideBarWidth = Math.round(Math.max(190, Math.min(480, width)));
+      me.sideBarDockEl.style.setProperty('--fg-side-width', me.sideBarWidth + 'px');
+      me.updateSideBarLayout();
+    },
+    openSideBar(panel = 'columns'){
+      const me = this;
+
+      if(!me.sideBarTabs?.includes(panel)) return;
+      if(me.sideBarActive === panel) return;
+      if(me.bar) me.grid.closeOtherToolPanels(me);
+      me.sideBarActive = panel;
+      me.updateSideBarLayout();
+      me.renderSideBarPanel();
+    },
+    closeSideBar(){
+      const me = this;
+
+      if(!me.sideBarEl || !me.sideBarActive) return;
+      const previous = me.sideBarActive;
+      me.closeSideBarFilterPopups();
+      if(me.sideBarPanelEl.contains(document.activeElement) || document.activeElement === me.sideBarHandleEl){
+        me.sideBarButtons.get(previous)?.focus();
+      }
+      me.sideBarActive = null;
+      me.updateSideBarLayout();
+    },
+    toggleSideBar(panel = 'columns'){
+      const me = this;
+
+      if(me.sideBarActive === panel) me.closeSideBar();
+      else me.openSideBar(panel);
+    },
+    getOpenSideBarPanel(){
+      return this.sideBarActive || null;
+    },
+    getSideBarColumns(){
+      return this.grid.columns.filter(column => !column.$isRowGroupColumn && column.type !== 'order' && column.sideBar !== false);
+    },
+    renderSideBarPanel(){
+      const me = this;
+
+      if(!me.sideBarActive) return;
+      const panelEl = me.sideBarPanelEl;
+      const tab = me.sideBarActive;
+      panelEl.setAttribute('aria-label', tab[0].toUpperCase() + tab.slice(1));
+      const active = document.activeElement;
+      const keepSearchFocus = active?.classList.contains(SIDE_SEARCH) && panelEl.contains(active);
+      const oldScroll = panelEl.querySelector(`.${SIDE_CONTENT}`)?.scrollTop || 0;
+      const headingEl = newElement('header', SIDE_HEADING);
+      headingEl.append(createElement('strong', '', tab[0].toUpperCase() + tab.slice(1)), createButton('Close panel', () => me.closeSideBar(), 'close'));
+      const contentEl = div(SIDE_CONTENT);
+      const hasSearch = tab === 'columns';
+      const searchFieldEl = hasSearch ? createSearchField(me.sideBarQueries[tab] || '', 'Find a column', value => {
+        me.sideBarQueries[tab] = value;
+        me.renderSideBarContent(contentEl, tab);
+      }) : null;
+      me.destroySideBarFilters();
+      me.sideBarGroupView = null;
+      me.sideBarSorterView = null;
+      panelEl.replaceChildren(...(searchFieldEl ? [headingEl, searchFieldEl, contentEl] : [headingEl, contentEl]));
+      me.renderSideBarContent(contentEl, tab);
+      contentEl.scrollTop = oldScroll;
+      if(keepSearchFocus && searchFieldEl) searchFieldEl.focus();
+      me.positionSideBarPopover();
+    },
+    renderSideBarContent(contentEl, tab){
+      const me = this;
+
+      me.destroySideBarFilters();
+      contentEl.replaceChildren();
+      // These tools have their own add-column selectors.
+      if(tab === 'groups') return me.renderSideBarGroups(contentEl);
+      if(tab === 'sorters') return me.renderSideBarSorters(contentEl);
+      if(tab === 'filters') return me.renderSideBarFilters(contentEl);
+      const columns = me.getSideBarColumns();
+      const query = (me.sideBarQueries[tab] || '').trim().toLowerCase();
+      const matches = columns.filter(column => [getColumnTitle(column), ...(column.$headerPath || []).map(group => group.title)].join(' ').toLowerCase().includes(query));
+      if(tab === 'columns') me.renderSideBarColumns(contentEl, matches, columns);
+    },
+    renderSideBarColumns(contentEl, columns, all){
+      const me = this;
+
+      const summaryEl = div(SIDE_SUMMARY);
+      summaryEl.append(createElement('span', '', all.filter(column => !column.hidden).length + ' of ' + all.length + ' visible'));
+      const showButtonEl = createButton(me.sideBarQueries.columns ? 'Show matches' : 'Show all', () => {
+        columns.filter(column => column.hidden && !me.grid.store.rowGroups.includes(column.index)).forEach(column => me.grid.showColumn(column, true));
+        me.renderSideBarPanel();
+      });
+      summaryEl.append(showButtonEl);
+      contentEl.append(summaryEl);
+      if(!columns.length) contentEl.append(createElement('p', SIDE_EMPTY, 'No matching columns'));
+      let previousPath;
+      for(const column of columns){
+        const path = (column.$headerPath || []).map(group => group.title).join(' / ');
+        if(path && path !== previousPath) contentEl.append(createElement('div', SIDE_GROUP_LABEL, path));
+        previousPath = path;
+        const grouped = me.grid.store.rowGroups.includes(column.index);
+        const rowEl = div(SIDE_COLUMN);
+        const labelEl = newElement('label', SIDE_COLUMN_LABEL);
+        const inputEl = input();
+        inputEl.type = 'checkbox';
+        inputEl.checked = !column.hidden;
+        inputEl.disabled = grouped || (!column.hidden && !me.grid.isPossibleToHideColumn());
+        inputEl.addEventListener('change', () => {
+          if(inputEl.checked) me.grid.showColumn(column, true);
+          else me.grid.hideColumn(column, true);
+          me.renderSideBarPanel();
+        });
+        labelEl.append(inputEl, createElement('span', '', getColumnTitle(column)));
+        rowEl.append(labelEl);
+        if(grouped) rowEl.append(createElement('span', SIDE_MUTED, 'Grouped'));
+        else if(!me.grid.nestedColumnHeaders && !column.hidden && column.draggable !== false){
+          rowEl.draggable = true;
+          rowEl.classList.add(SIDE_DRAGGABLE);
+          rowEl.addEventListener('dragstart', event => {
+            me.sideBarDraggedColumn = column;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(column.id));
+          });
+          rowEl.addEventListener('dragover', event => {
+            if(me.sideBarDraggedColumn && me.sideBarDraggedColumn !== column && (me.sideBarDraggedColumn.pinned || null) === (column.pinned || null)){
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              rowEl.classList.add(SIDE_DROP_TARGET);
+            }
+          });
+          rowEl.addEventListener('dragleave', () => rowEl.classList.remove(SIDE_DROP_TARGET));
+          rowEl.addEventListener('dragend', () => {
+            delete me.sideBarDraggedColumn;
+            rowEl.classList.remove(SIDE_DROP_TARGET);
+          });
+          rowEl.addEventListener('drop', event => {
+            event.preventDefault();
+            const source = me.sideBarDraggedColumn;
+            delete me.sideBarDraggedColumn;
+            rowEl.classList.remove(SIDE_DROP_TARGET);
+            if(source && source !== column && (source.pinned || null) === (column.pinned || null)) me.grid.moveColumn(me.grid.columns.indexOf(source), me.grid.columns.indexOf(column));
+          });
+          const visible = me.getSideBarColumns().filter(c => !c.hidden && (c.pinned || null) === (column.pinned || null));
+          const index = visible.indexOf(column);
+          for(const [delta, glyph] of [
+              [-1, 'up'],
+              [1, 'down']
+            ]){
+            const target = visible[index + delta];
+            const move = createButton(delta < 0 ? 'Move up' : 'Move down', () => {
+              me.grid.moveColumn(me.grid.columns.indexOf(column), me.grid.columns.indexOf(target));
+              me.renderSideBarPanel();
+            }, glyph);
+            move.disabled = !target || target.draggable === false;
+            rowEl.append(move);
+          }
+        }
+        contentEl.append(rowEl);
+      }
+    },
+    createSideBarColumnPicker(label, getCandidates, onChoose){
+      const pickerEl = div(SIDE_GROUP_PICKER);
+      const optionsEl = div(SIDE_GROUP_OPTIONS);
+      const choicesEl = div(SIDE_GROUP_CHOICES);
+      const addButtonEl = createButton(label, () => toggle(), 'plus');
+      addButtonEl.classList.add(SIDE_GROUP_ADD);
+      addButtonEl.append(createElement('span', '', label), createIcon('chevron'));
+      addButtonEl.setAttribute('aria-expanded', 'false');
+      const searchFieldEl = createSearchField('', 'Find a column', () => updateChoices());
+      optionsEl.append(searchFieldEl, choicesEl);
+      optionsEl.hidden = true;
+      pickerEl.append(addButtonEl, optionsEl);
+      let signature = null;
+      const updateChoices = () => {
+        if(optionsEl.hidden) return;
+        const query = searchFieldEl.value.trim().toLowerCase();
+        const columns = getCandidates().filter(column => getColumnTitle(column).toLowerCase().includes(query));
+        choicesEl.replaceChildren();
+        columns.forEach(column => {
+          const choice = createButton(getColumnTitle(column), () => {
+            if(onChoose(column) !== false) toggle(false);
+          });
+          choice.classList.add(SIDE_GROUP_CHOICE);
+          choicesEl.append(choice);
+        });
+        if(!columns.length) choicesEl.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+      };
+      const toggle = (open) => {
+        const show = (open ?? optionsEl.hidden) && !addButtonEl.disabled;
+        optionsEl.hidden = !show;
+        addButtonEl.setAttribute('aria-expanded', String(show));
+        if(show){
+          searchFieldEl.value = '';
+          updateChoices();
+          searchFieldEl.focus();
+        } else addButtonEl.focus({
+          preventScroll: true
+        });
+        this.positionSideBarPopover();
+      };
+      const sync = () => {
+        const columns = getCandidates();
+        addButtonEl.disabled = !columns.length;
+        if(addButtonEl.disabled){
+          optionsEl.hidden = true;
+          addButtonEl.setAttribute('aria-expanded', 'false');
+        }
+        const next = JSON.stringify(columns.map(column => [column.id, getColumnTitle(column)]));
+        if(signature !== next){
+          signature = next;
+          updateChoices();
+        }
+      };
+      return {
+        picker: pickerEl,
+        add: addButtonEl,
+        sync,
+        toggle
+      };
+    },
+    renderSideBarSorters(contentEl){
+      const me = this;
+
+      const summaryEl = div(SIDE_SUMMARY);
+      const resetButtonEl = createButton('Clear all', () => me.changeSideBarSorters([]));
+      summaryEl.append(createElement('span', '', 'Sort by'), resetButtonEl);
+      const listEl = div([SIDE_GROUP_LIST, SIDE_SORTER_LIST]);
+      const getCandidates = () => {
+        const ids = new Set(me.grid.getSorters().map(s => s.column.id));
+        return me.getSideBarColumns().filter(column => column.sortable && !ids.has(column.id));
+      };
+      const picker = me.createSideBarColumnPicker('Add sort', getCandidates, column =>
+        me.changeSideBarSorters([...me.grid.getSorters(), {
+          column,
+          dir: 'ASC'
+        }]));
+      contentEl.append(summaryEl, listEl, picker.picker);
+      me.sideBarSorterView = {
+        list: listEl,
+        reset: resetButtonEl,
+        picker,
+        items: new Map()
+      };
+      me.syncSideBarSorters();
+    },
+    changeSideBarSorters(next){
+      const me = this;
+
+      if(!me.grid.setSorters(next)) return false;
+      me.syncSideBarSorters();
+      return true;
+    },
+    moveSideBarSorter(id, target){
+      const me = this;
+
+      const next = me.grid.getSorters();
+      const from = next.findIndex(sorter => sorter.column.id === id);
+      if(from < 0 || target < 0 || target >= next.length || from === target) return false;
+      const [sorter] = next.splice(from, 1);
+      next.splice(target, 0, sorter);
+      return me.changeSideBarSorters(next);
+    },
+    createSideBarSorterItem(id){
+      const me = this;
+
+      const rowEl = div([SIDE_GROUP_ITEM, SIDE_SORTER_ITEM]);
+      const gripEl = span(SIDE_GROUP_GRIP);
+      gripEl.append(createIcon('drag'));
+      const nameEl = span(SIDE_GROUP_NAME);
+      const directionButtonEl = createButton('Ascending', () => {
+        const next = me.grid.getSorters();
+        const sorter = next.find(s => s.column.id === id);
+        if(sorter){
+          sorter.dir = sorter.dir === 'ASC' ? 'DESC' : 'ASC';
+          me.changeSideBarSorters(next);
+        }
+      });
+      const move = delta => {
+        const index = me.grid.getSorters().findIndex(s => s.column.id === id);
+        me.moveSideBarSorter(id, index + delta);
+      };
+      const upButtonEl = createButton('Move sort up', () => move(-1), 'up');
+      const downButtonEl = createButton('Move sort down', () => move(1), 'down');
+      const removeButtonEl = createButton('Remove sort', () => me.changeSideBarSorters(me.grid.getSorters().filter(s => s.column.id !== id)), 'remove');
+      rowEl.append(gripEl, nameEl, directionButtonEl, upButtonEl, downButtonEl, removeButtonEl);
+      rowEl.draggable = true;
+      rowEl.addEventListener('dragstart', event => {
+        me.sideBarSorterDragged = id;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(id));
+        rowEl.classList.add(SIDE_GROUP_DRAGGING);
+      });
+      const cleanup = () => {
+        delete me.sideBarSorterDragged;
+        me.sideBarSorterView?.items.forEach(item => item.row.classList.remove(SIDE_GROUP_DRAGGING, SIDE_GROUP_DROP_ACTIVE));
+      };
+      rowEl.addEventListener('dragend', cleanup);
+      rowEl.addEventListener('dragover', event => {
+        if(me.sideBarSorterDragged === undefined || me.sideBarSorterDragged === id) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        rowEl.classList.add(SIDE_GROUP_DROP_ACTIVE);
+      });
+      rowEl.addEventListener('dragleave', () => rowEl.classList.remove(SIDE_GROUP_DROP_ACTIVE));
+      rowEl.addEventListener('drop', event => {
+        const source = me.sideBarSorterDragged;
+        if(source === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        cleanup();
+        me.moveSideBarSorter(source, me.grid.getSorters().findIndex(s => s.column.id === id));
+      });
+      return {
+        row: rowEl,
+        name: nameEl,
+        direction: directionButtonEl,
+        up: upButtonEl,
+        down: downButtonEl,
+        remove: removeButtonEl
+      };
+    },
+    syncSideBarSorters(){
+      const me = this;
+
+      const view = me.sideBarSorterView;
+      if(!view || me.sideBarActive !== 'sorters') return;
+      const sorters = me.grid.getSorters();
+      const order = sorters.map(s => s.column.id);
+      const previous = view.order || [];
+      const changed = previous.length !== order.length || previous.some((id, i) => id !== order[i]);
+      const first = new Map();
+      if(changed) view.items.forEach((item, id) => {
+        first.set(id, item.row.getBoundingClientRect().top);
+        item.animation?.cancel();
+        if(!order.includes(id)){
+          item.row.remove();
+          view.items.delete(id);
+        }
+      });
+      sorters.forEach((sorter, i) => {
+        const id = sorter.column.id;
+        let item = view.items.get(id);
+        if(!item){
+          item = me.createSideBarSorterItem(id);
+          view.items.set(id, item);
+        }
+        item.name.textContent = getColumnTitle(sorter.column);
+        item.direction.textContent = sorter.dir === 'ASC' ? 'Ascending' : 'Descending';
+        item.direction.setAttribute('aria-label', 'Sort ' + getColumnTitle(sorter.column) + ' ' + item.direction.textContent.toLowerCase());
+        item.up.disabled = i === 0;
+        item.down.disabled = i === order.length - 1;
+        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(sorter.column));
+        if(view.list.children[i] !== item.row) view.list.insertBefore(item.row, view.list.children[i] || null);
+      });
+      view.order = order;
+      view.reset.disabled = !order.length;
+      view.picker.sync();
+      if(changed && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        view.items.forEach((item, id) => {
+          if(!item.row.animate) return;
+          const before = first.get(id);
+          if(before === undefined) item.animation = item.row.animate([{
+            opacity: 0,
+            transform: 'translateY(-4px)'
+          }, {
+            opacity: 1,
+            transform: 'translateY(0)'
+          }], {
+            duration: 160,
+            easing: 'ease-out'
+          });
+          else {
+            const delta = before - item.row.getBoundingClientRect().top;
+            if(delta) item.animation = item.row.animate([{
+              transform: 'translateY(' + delta + 'px)'
+            }, {
+              transform: 'translateY(0)'
+            }], {
+              duration: 210,
+              easing: 'cubic-bezier(.2,.8,.2,1)'
+            });
+          }
+        });
+      }
+      me.positionSideBarPopover();
+    },
+    renderSideBarGroups(contentEl){
+      const me = this;
+
+      const summaryEl = div(SIDE_SUMMARY);
+      const label = createElement('span', '', 'Group by');
+      const resetButtonEl = createButton('Clear all', () => me.changeSideBarGroups([]));
+      summaryEl.append(label, resetButtonEl);
+      const listEl = div(SIDE_GROUP_LIST);
+      const emptyEl = createElement('div', SIDE_GROUP_HINT, 'Choose a column to group rows.');
+      const pickerEl = div(SIDE_GROUP_PICKER);
+      const addButtonEl = createButton('Add group', () => me.toggleSideBarGroupPicker(), 'plus');
+      addButtonEl.classList.add(SIDE_GROUP_ADD);
+      const addText = createElement('span', '', 'Add group');
+      addButtonEl.append(addText, createIcon('chevron'));
+      addButtonEl.setAttribute('aria-expanded', 'false');
+      // Keep the search and choice list separate from selected, ordered levels.
+      const optionsEl = div(SIDE_GROUP_OPTIONS);
+      const searchFieldEl = createSearchField('', 'Find a column', () => me.syncSideBarGroupOptions());
+      const choicesEl = div(SIDE_GROUP_CHOICES);
+      optionsEl.append(searchFieldEl, choicesEl);
+      optionsEl.hidden = true;
+      pickerEl.append(addButtonEl, optionsEl);
+      const statusEl = div(SIDE_GROUP_STATUS);
+      statusEl.setAttribute('role', 'status');
+      const actionsEl = div(SIDE_GROUP_ACTIONS);
+      const expandButtonEl = createButton('Expand all', () => me.grid.expandAll(), 'down');
+      expandButtonEl.append(createElement('span', '', 'Expand all'));
+      const collapseButtonEl = createButton('Collapse all', () => me.grid.collapseAll(), 'up');
+      collapseButtonEl.append(createElement('span', '', 'Collapse all'));
+      actionsEl.append(expandButtonEl, collapseButtonEl);
+      contentEl.append(summaryEl, emptyEl, listEl, pickerEl, statusEl, actionsEl);
+      me.sideBarGroupView = {
+        list: listEl,
+        empty: emptyEl,
+        label,
+        reset: resetButtonEl,
+        add: addButtonEl,
+        addText,
+        options: optionsEl,
+        searchBox: searchFieldEl,
+        choices: choicesEl,
+        status: statusEl,
+        expand: expandButtonEl,
+        collapse: collapseButtonEl,
+        actions: actionsEl,
+        items: new Map()
+      };
+      me.syncSideBarGroups();
+    },
+    toggleSideBarGroupPicker(open){
+      const me = this;
+
+      const view = me.sideBarGroupView;
+      if(!view) return;
+      const show = open ?? view.options.hidden;
+      view.options.hidden = !show;
+      view.add.setAttribute('aria-expanded', String(show));
+      if(show){
+        view.searchBox.value = '';
+        me.syncSideBarGroupOptions();
+        view.searchBox.focus();
+      } else {
+        view.add.focus({
+          preventScroll: true
+        });
+      }
+    },
+    getSideBarGroupCandidates(){
+      const me = this;
+
+      const grouped = new Set(me.grid.getRowGroups());
+      return me.getSideBarColumns().filter(column => column.index !== undefined && !column.getter && column.rowGroupable !== false && !grouped.has(column.index));
+    },
+    syncSideBarGroupOptions(){
+      const me = this;
+
+      const view = me.sideBarGroupView;
+      if(!view || view.options.hidden) return;
+      const query = view.searchBox.value.trim().toLowerCase();
+      const columns = me.getSideBarGroupCandidates().filter(column => getColumnTitle(column).toLowerCase().includes(query));
+      view.choices.replaceChildren();
+      for(const column of columns){
+        const choice = createButton(getColumnTitle(column), () => {
+          if(me.changeSideBarGroups([...me.grid.getRowGroups(), column.index])) me.toggleSideBarGroupPicker(false);
+        });
+        choice.classList.add(SIDE_GROUP_CHOICE);
+        view.choices.append(choice);
+      }
+      if(!columns.length) view.choices.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+    },
+    changeSideBarGroups(next){
+      const me = this;
+
+      const view = me.sideBarGroupView;
+      if(me.grid.setRowGroups(next)){
+        if(view) view.status.textContent = '';
+        me.syncSideBarGroups();
+        return true;
+      }
+      if(view) view.status.textContent = 'Grouping cannot be changed while the grid is busy or if no data columns remain visible.';
+      return false;
+    },
+    createSideBarGroupItem(index){
+      const me = this;
+
+      const rowEl = div(SIDE_GROUP_ITEM);
+      const gripEl = span(SIDE_GROUP_GRIP);
+      gripEl.append(createIcon('drag'));
+      const nameEl = span(SIDE_GROUP_NAME);
+      const move = delta => {
+        const next = me.grid.getRowGroups();
+        const from = next.indexOf(index);
+        const to = from + delta;
+        if(from < 0 || to < 0 || to >= next.length) return;
+        [next[from], next[to]] = [next[to], next[from]];
+        me.changeSideBarGroups(next);
+      };
+      const upButtonEl = createButton('Move group up', () => move(-1), 'up');
+      const downButtonEl = createButton('Move group down', () => move(1), 'down');
+      const removeButtonEl = createButton('Remove group', () => me.changeSideBarGroups(me.grid.getRowGroups().filter(value => value !== index)), 'remove');
+      rowEl.append(gripEl, nameEl, upButtonEl, downButtonEl, removeButtonEl);
+      rowEl.draggable = true;
+      rowEl.addEventListener('dragstart', event => {
+        me.sideBarGroupDragged = index;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(index));
+        rowEl.classList.add(SIDE_GROUP_DRAGGING);
+      });
+      const cleanup = () => {
+        delete me.sideBarGroupDragged;
+        me.sideBarGroupView?.items.forEach(item => item.row.classList.remove(SIDE_GROUP_DRAGGING, SIDE_GROUP_DROP_ACTIVE));
+      };
+      rowEl.addEventListener('dragend', cleanup);
+      rowEl.addEventListener('dragover', event => {
+        if(me.sideBarGroupDragged === undefined || me.sideBarGroupDragged === index) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        rowEl.classList.add(SIDE_GROUP_DROP_ACTIVE);
+      });
+      rowEl.addEventListener('dragleave', () => rowEl.classList.remove(SIDE_GROUP_DROP_ACTIVE));
+      rowEl.addEventListener('drop', event => {
+        if(me.sideBarGroupDragged === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const source = me.sideBarGroupDragged;
+        cleanup();
+        const next = me.grid.getRowGroups();
+        const from = next.indexOf(source),
+          to = next.indexOf(index);
+        if(from < 0 || to < 0 || from === to) return;
+        next.splice(from, 1);
+        next.splice(to, 0, source);
+        me.changeSideBarGroups(next);
+      });
+      return {
+        row: rowEl,
+        name: nameEl,
+        up: upButtonEl,
+        down: downButtonEl,
+        remove: removeButtonEl
+      };
+    },
+    syncSideBarGroups(){
+      const me = this;
+
+      const view = me.sideBarGroupView;
+      if(!view || me.sideBarActive !== 'groups') return;
+      const grouped = me.grid.getRowGroups();
+      const previous = view.order || [];
+      const changed = previous.length !== grouped.length || previous.some((index, i) => index !== grouped[i]);
+      const first = new Map();
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(changed){
+        // Measure the current visual positions, including any interrupted animation.
+        view.items.forEach((item, index) => {
+          first.set(index, item.row.getBoundingClientRect().top);
+          item.animation?.cancel();
+        });
+        view.items.forEach((item, index) => {
+          if(!grouped.includes(index)){
+            item.row.remove();
+            view.items.delete(index);
+          }
+        });
+      }
+      grouped.forEach((index, position) => {
+        const column = me.grid.getColumn(index);
+        if(!column) return;
+        let item = view.items.get(index);
+        if(!item){
+          item = me.createSideBarGroupItem(index);
+          view.items.set(index, item);
+        }
+        item.name.textContent = getColumnTitle(column);
+        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(column));
+        item.remove.title = 'Remove ' + getColumnTitle(column);
+        item.up.disabled = position === 0;
+        item.down.disabled = position === grouped.length - 1;
+        if(view.list.children[position] !== item.row) view.list.insertBefore(item.row, view.list.children[position] || null);
+      });
+      view.order = grouped;
+      view.empty.hidden = !!grouped.length;
+      view.list.hidden = !grouped.length;
+      view.reset.hidden = !grouped.length;
+      view.actions.hidden = !grouped.length;
+      view.addText.textContent = grouped.length ? 'Add another group' : 'Add group';
+      const noCandidates = !me.getSideBarGroupCandidates().length;
+      view.add.disabled = noCandidates;
+      if(noCandidates){
+        view.options.hidden = true;
+        view.add.setAttribute('aria-expanded', 'false');
+      }
+      if(changed && !reduced){
+        view.items.forEach((item, index) => {
+          if(!item.row.animate) return;
+          const before = first.get(index);
+          if(before === undefined){
+            item.animation = item.row.animate([{
+              opacity: 0,
+              transform: 'translateY(-4px)'
+            }, {
+              opacity: 1,
+              transform: 'translateY(0)'
+            }], {
+              duration: 160,
+              easing: 'ease-out'
+            });
+          } else {
+            const delta = before - item.row.getBoundingClientRect().top;
+            if(delta) item.animation = item.row.animate([{
+              transform: 'translateY(' + delta + 'px)'
+            }, {
+              transform: 'translateY(0)'
+            }], {
+              duration: 210,
+              easing: 'cubic-bezier(.2,.8,.2,1)'
+            });
+          }
+        });
+      }
+      if(changed || view.candidateSignature !== me.getSideBarGroupCandidates().map(c => c.id + ':' + getColumnTitle(c)).join('|')){
+        view.candidateSignature = me.getSideBarGroupCandidates().map(c => c.id + ':' + getColumnTitle(c)).join('|');
+        me.syncSideBarGroupOptions();
+      }
+      me.positionSideBarPopover();
+    },
+    getSideBarFilterState(id){
+      return this.grid.store.filters.find(filter => filter.id === id);
+    },
+    getSideBarFilterSignature(filter){
+      return filter ? JSON.stringify([filter.sign, filter.value]) : '';
+    },
+    closeSideBarFilterPopups(){
+      this.sideBarFilterRows?.forEach(entry => entry.field?.closePopups());
+    },
+    destroySideBarFilters(){
+      const me = this;
+
+      me.sideBarFilterRows?.forEach(entry => {
+        entry.destroyed = true;
+        entry.field?.destroy();
+      });
+      me.sideBarFilterRows?.clear();
+      me.sideBarFilterCountEl = null;
+      me.sideBarFilterResetEl = null;
+      me.sideBarFilterListEl = null;
+      me.sideBarFilterPicker = null;
+    },
+    getSideBarFilterColumns(){
+      return this.getSideBarColumns().filter(column => column.filter && (column.index !== undefined || column.getter));
+    },
+    renderSideBarFilters(contentEl){
+      const me = this;
+
+      const summaryEl = div(SIDE_SUMMARY);
+      me.sideBarFilterCountEl = createElement('span', '', 'Filter by');
+      me.sideBarFilterResetEl = createButton('Clear all', () => {
+        me.sideBarFilterDrafts.clear();
+        me.grid.clearFilter();
+        me.syncSideBarFilters();
+      });
+      summaryEl.append(me.sideBarFilterCountEl, me.sideBarFilterResetEl);
+      const listEl = div([SIDE_GROUP_LIST, SIDE_FILTER_LIST]);
+      const picker = me.createSideBarColumnPicker('Add filter', () => me.getSideBarFilterColumns(), column => {
+        const id = me.grid.createFilterConditionId();
+        me.sideBarFilterDrafts.set(id, column.id);
+        me.syncSideBarFilters();
+        queueMicrotask(() => {
+          const field = me.sideBarFilterRows.get(id)?.field;
+          if(field && !field.input.disabled) field.input.focus();
+        });
+        return true;
+      });
+      me.sideBarFilterListEl = listEl;
+      me.sideBarFilterPicker = picker;
+      contentEl.append(summaryEl, listEl, picker.picker);
+      me.syncSideBarFilters();
+    },
+    createSideBarFilterRow(id, column){
+      const me = this;
+
+      const rowEl = div([SIDE_GROUP_ITEM, SIDE_FILTER_ITEM]);
+      const headingEl = div(SIDE_FILTER_ITEM_HEADING);
+      const nameEl = createElement('span', SIDE_GROUP_NAME, getColumnTitle(column));
+      const indicatorEl = span(SIDE_FILTER_INDICATOR);
+      indicatorEl.append(createIcon('filters'));
+      const removeButtonEl = createButton('Remove ' + getColumnTitle(column), () => {
+        me.sideBarFilterDrafts.delete(id);
+        me.grid.removeFilterCondition(id);
+        me.syncSideBarFilters();
+        me.sideBarFilterPicker?.add.focus();
+      }, 'remove');
+      headingEl.append(nameEl, indicatorEl, removeButtonEl);
+      const hostEl = div(SIDE_NATIVE_FIELD);
+      rowEl.append(headingEl, hostEl);
+      me.sideBarFilterListEl.append(rowEl);
+      const entry = {
+        id,
+        column,
+        row: rowEl,
+        host: hostEl,
+        indicator: indicatorEl,
+        name: nameEl,
+        signature: null
+      };
+      me.sideBarFilterRows.set(id, entry);
+      me.createSideBarNativeField(entry);
+      return entry;
+    },
+    createSideBarNativeField(entry){
+      const me = this;
+
+      const column = entry.column;
+      const current = me.getSideBarFilterState(entry.id);
+      // The header and the side panel own separate controls, not separate filters.
+      // Keep UI-only mutations on the adapter rather than on the real column.
+      const type = column.type === 'number' || column.type === 'currency' ? 'number' :
+        column.type === 'boolean' ? 'boolean' : 'string';
+      const options = typeof column.filter === 'object' && column.filter !== null ? column.filter : {};
+      const model = {
+        ...column,
+        type,
+        filter: {
+          ...options,
+          list: options.list ?? type === 'string'
+        }
+      };
+      model.filters = current ? {
+        sign: current.sign,
+        value: Array.isArray(current.value) ? [...current.value] : current.value
+      } : undefined;
+      const items = Array.isArray(options.items) ? options.items.map(item => ({
+        ...item
+      })) : undefined;
+      entry.model = model;
+      entry.field = new Fancy.FilterField({
+        renderTo: entry.host,
+        theme: me.grid.theme,
+        lang: me.grid.lang,
+        minListWidth: column.minListWidth,
+        disabled: type === 'boolean',
+        column: model,
+        sign: current?.sign || '=',
+        value: current?.value ?? '',
+        items,
+        sideBar: true,
+        grid: {
+          getUniqueColumnData: () => {
+            const values = new Set();
+            for(const item of me.grid.store.data){
+              values.add(column.getter ? column.getter({
+                item,
+                column
+              }) : item[column.index]);
+            }
+            return Array.from(values).sort();
+          }
+        },
+        onFocus: () => me.grid.onFilterFieldFocus(),
+        onChange: (value, sign) => me.applySideBarNativeFilter(entry, value, sign),
+        onChangeValues: (value, sign) => me.applySideBarNativeFilter(entry, value, sign)
+      });
+      entry.field.input.setAttribute('aria-label', 'Filter value for ' + getColumnTitle(column));
+      entry.field.input.placeholder = 'Filter...';
+      entry.field.setFilterState(current);
+      entry.signature = me.getSideBarFilterSignature(current);
+    },
+    applySideBarNativeFilter(entry, value, sign){
+      const me = this;
+
+      if(entry.destroyed || !entry.field) return;
+      const column = entry.column;
+      entry.field.input.setCustomValidity('');
+      if(sign === 'regex'){
+        try {
+          new RegExp(String(value));
+        } catch (error){
+          entry.field.input.setCustomValidity('Invalid regular expression');
+          return;
+        }
+      }
+      if(value === '' || Array.isArray(value) && !value.length){
+        me.sideBarFilterDrafts.set(entry.id, column.id);
+        me.grid.removeFilterCondition(entry.id);
+      } else {
+        if(!me.grid.setFilterCondition(entry.id, column, value, sign)) return;
+        me.sideBarFilterDrafts.delete(entry.id);
+      }
+      const current = me.getSideBarFilterState(entry.id);
+      entry.model.filters = current ? {
+        sign: current.sign,
+        value: Array.isArray(current.value) ? [...current.value] : current.value
+      } : undefined;
+      entry.signature = me.getSideBarFilterSignature(current);
+      me.syncSideBarFilters();
+    },
+    syncSideBarFilters(){
+      const me = this;
+
+      if(!me.sideBarFilterListEl) return;
+      const columns = me.getSideBarFilterColumns();
+      const available = new Map(columns.map(column => [column.id, column]));
+      const active = new Map(me.grid.getFilterConditions().map(filter => [filter.id, filter]));
+      for(const [id, colId] of me.sideBarFilterDrafts){
+        if(!available.has(colId) || active.has(id)) me.sideBarFilterDrafts.delete(id);
+      }
+      const selected = new Map([...active].map(([id, f]) => [id, f.column.id]));
+      me.sideBarFilterDrafts.forEach((colId, id) => selected.set(id, colId));
+      for(const [id, entry] of me.sideBarFilterRows){
+        if(!selected.has(id) || available.get(selected.get(id)) !== entry.column){
+          entry.destroyed = true;
+          entry.field?.destroy();
+          entry.row.remove();
+          me.sideBarFilterRows.delete(id);
+        }
+      }
+      // Preserve the DOM order and identity of existing cards when a draft
+      // becomes an active condition; only new conditions append.
+      for(const [id, colId] of selected){
+        const column = available.get(colId);
+        if(!column) continue;
+        const entry = me.sideBarFilterRows.get(id) || me.createSideBarFilterRow(id, column);
+        const current = active.get(id);
+        const signature = me.getSideBarFilterSignature(current);
+        entry.name.textContent = getColumnTitle(column);
+        entry.indicator.hidden = !current;
+        if(signature !== entry.signature){
+          entry.model.filters = current ? {
+            sign: current.sign,
+            value: Array.isArray(current.value) ? [...current.value] : current.value
+          } : undefined;
+          entry.field.closePopups();
+          entry.field.setFilterState(current);
+          entry.signature = signature;
+        }
+      }
+      me.sideBarFilterCountEl.textContent = 'Filter by';
+      me.sideBarFilterResetEl.disabled = !active.size && !me.sideBarFilterDrafts.size;
+      me.sideBarFilterPicker.sync();
+      me.positionSideBarPopover();
+    },
+    queueSideBarRefresh(full = true){
+      const me = this;
+
+      if(!me.sideBarActive) return;
+      me.sideBarRefreshFull = me.sideBarRefreshFull || full;
+      if(me.sideBarRefreshQueued) return;
+      me.sideBarRefreshQueued = true;
+      queueMicrotask(() => {
+        me.sideBarRefreshQueued = false;
+        me.sideBarRefreshFull;
+        me.sideBarRefreshFull = false;
+        if(!me.sideBarEl?.isConnected || !me.sideBarActive) return;
+        if(me.sideBarActive === 'groups' && me.sideBarGroupView) me.syncSideBarGroups();
+        else if(me.sideBarActive === 'filters' && me.sideBarFilterListEl) me.syncSideBarFilters();
+        else if(me.sideBarActive === 'sorters' && me.sideBarSorterView) me.syncSideBarSorters();
+        else me.renderSideBarPanel();
+      });
+    }
+  };
+  class ToolPanelHost {
+    constructor(grid, config, mount, bar){
+      const me = this;
+
+      me.grid = grid;
+      me.initSideBar(config, mount, bar);
+    }
+    destroy(){
+      const me = this;
+
+      me.destroySideBarFilters();
+      me.destroySideBarTop();
+      me.sideBarEl?.remove();
+    }
+  }
+  Object.assign(ToolPanelHost.prototype, ToolPanelMixin);
+  Fancy.ToolPanelHost = ToolPanelHost;
+  /**
+   * @mixin GridMixinSideBar
+   */
+  const GridMixinSideBar = {
+    initSideBar(){
+      const me = this;
+
+      const configs = Fancy.normalizeSideBars(me.sideBar);
+      me.sideBarHosts = new Map();
+      for(const config of configs){
+        const position = config.position;
+        const mount = me.barLayout?.[position];
+        if(!mount) continue;
+        const host = new ToolPanelHost(me, config, mount);
+        if(host.sideBarTabs?.length) me.sideBarHosts.set(position, host);
+      }
+      me.syncToolPanelTabs();
+    },
+    syncToolPanelTabs(){
+      const me = this;
+
+      me.sideBarTabs = [...new Set(me.allToolPanelHosts().flatMap(host => host.sideBarTabs))];
+    },
+    getSideBarHost(panel, position){
+      const me = this;
+
+      if(position) return me.sideBarHosts?.get(position);
+      return [...(me.sideBarHosts?.values() || [])].find(host => host.sideBarTabs.includes(panel) && host.sideBarActive === panel) || [...(me.sideBarHosts?.values() || [])].find(host => host.sideBarTabs.includes(panel));
+    },
+    openSideBar(panel = 'columns', position){
+      this.getSideBarHost(panel, position)?.openSideBar(panel);
+    },
+    toggleSideBar(panel = 'columns', position){
+      this.getSideBarHost(panel, position)?.toggleSideBar(panel);
+    },
+    closeSideBar(position){
+      const me = this;
+
+      if(position) me.sideBarHosts?.get(position)?.closeSideBar();
+      else me.sideBarHosts?.forEach(host => host.closeSideBar());
+    },
+    getOpenSideBarPanel(position){
+      const me = this;
+
+      if(position) return me.sideBarHosts?.get(position)?.getOpenSideBarPanel() || null;
+      return [...(me.sideBarHosts?.values() || [])].find(host => host.sideBarActive)?.sideBarActive || null;
+    },
+    getOpenSideBarPanels(){
+      return Object.fromEntries([...(this.sideBarHosts || [])].map(([pos, host]) => [pos, host.getOpenSideBarPanel()]));
+    },
+    setSideBarWidth(width, position){
+      const me = this;
+
+      if(position) me.sideBarHosts?.get(position)?.setSideBarWidth(width);
+      else me.sideBarHosts?.forEach(host => host.setSideBarWidth(width));
+    },
+    allToolPanelHosts(){
+      const me = this;
+
+      return [...(me.sideBarHosts?.values() || []), ...[...(me.barInstances?.values() || [])].map(bar => bar.toolHost).filter(Boolean)];
+    },
+    closeOtherToolPanels(current){
+      this.allToolPanelHosts().filter(host => host !== current && host.bar).forEach(host => host.closeSideBar());
+    },
+    renderSideBarPanel(){
+      this.allToolPanelHosts().forEach(host => {
+        host.updateSideBarBadges();
+        host.renderSideBarPanel();
+      });
+    },
+    destroyToolPanels(){
+      const me = this;
+
+      me.sideBarHosts?.forEach(host => host.destroy());
+      me.sideBarHosts?.clear();
+    },
+    refreshGridTools(full = true){
+      const me = this;
+
+      me.allToolPanelHosts().forEach(host => {
+        host.updateSideBarBadges();
+        host.queueSideBarRefresh(full || host.sideBarActive === 'columns');
+      });
+      me.refreshBars?.();
+    }
+  };
+
+  Object.assign(Grid.prototype, GridMixinSideBar);
+
+  // Native methods and UI share the same state.
+  const partial = [
+    'filter', 'clearFilter', 'hideColumn', 'showColumn', 'sort', 'clearSort'
+  ];
+
+  const statusOnly = [
+    'expand', 'collapse', 'toggleExpand', 'expandAll', 'collapseAll',
+    'selectRow', 'onRowCellSelectionClick', 'onRowGroupCellSelectionClick',
+    'onHeaderCheckboxSelectionClick'
+  ];
+
+  const methods = [
+    'showColumn', 'hideColumn', 'moveColumn', 'pinColumn', 'unpinColumn',
+    'removeColumn', 'setColumns', 'filter', 'clearFilter', 'reConfigRowGroups',
+    'sort', 'clearSort', 'setData', 'add', 'remove', 'expand', 'collapse',
+    'toggleExpand', 'expandAll', 'collapseAll', 'selectRow',
+    'onRowCellSelectionClick', 'onRowGroupCellSelectionClick',
+    'onHeaderCheckboxSelectionClick', 'setById'
+  ];
+
+  for(const name of methods){
+    const method = Grid.prototype[name];
+
+    if(typeof method !== 'function') continue;
+
+    Grid.prototype[name] = function(...args){
+      const me = this;
+      const result = method.apply(me, args);
+
+      if(me.sideBarHosts?.size || me.barInstances?.size){
+        if(statusOnly.includes(name)){
+          me.refreshBars?.();
+        } else {
+          me.refreshGridTools(!partial.includes(name));
+        }
+      }
+
+      return result;
+    };
+  }
+})();
+
+(() => {
+  const {
+    BAR,
+    BARS_EDGE,
+    BARS_LEFT,
+    BARS_MIDDLE,
+    BARS_RIGHT,
+    BARS_SHELL,
+    BARS_TOP,
+    BAR_BUTTON,
+    BAR_CUSTOM_ICON,
+    BAR_GROUP_HOST,
+    BAR_INPUT,
+    BAR_ITEM,
+    BAR_LABEL,
+    BAR_SEARCH_STATUS,
+    DUAL_DOCKS,
+    SIDE_GRID_HOST,
+    SIDE_TAB_LABEL
+  } = Fancy.cls;
+
+  const {
+    div,
+    input,
+    span
+  } = Fancy;
+
+  const positions = ['top'];
+  const shortcuts = {
+    tbar: 'top'
+  };
+  const availableTools = ['columns', 'filters', 'groups', 'sorters'];
+  const glyphs = {
+    plus: 'M12 5v14M5 12h14',
+    refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
+    download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+    close: 'M6 6l12 12M18 6 6 18',
+    search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6'
+  };
+  const createBarIcon = name => {
+    const spanEl = span(BAR_CUSTOM_ICON);
+    spanEl.setAttribute('aria-hidden', 'true');
+    if(Object.hasOwn(Fancy.svg, name)) spanEl.innerHTML = Fancy.svg[name];
+    else if(glyphs[name]){
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS(svg.namespaceURI, 'path');
+      path.setAttribute('d', glyphs[name]);
+      svg.append(path);
+      spanEl.append(svg);
+    } else spanEl.textContent = name;
+    return spanEl;
+  };
+  const clampHeight = (n, fallback) => Number.isFinite(Number(n)) ? Math.max(28, Math.min(480, Number(n))) : fallback;
+  const createElement = (tag, cls, text) => {
+    const el = Fancy.newElement(tag, cls || []);
+
+    if(text !== undefined) el.textContent = text;
+
+    return el;
+  };
+  const createButton = text => {
+    const el = createElement('button', BAR_BUTTON, text);
+    el.type = 'button';
+    return el;
+  };
+  const getBarItemType = item => typeof item === 'string' ? ({
+    '|': 'separator',
+    'side': 'spacer'
+  } [item] || item) : item?.type || 'button';
+  Fancy.normalizeSideBars = sideBar => {
+    const result = [];
+    const values = Array.isArray(sideBar) ? sideBar : [sideBar];
+    for(const value of values){
+      if(!value) continue;
+      const config = value === true ? {} : value;
+      if(typeof config !== 'object') continue;
+      const position = ['left', 'right'].includes(config.position) ? config.position : 'right';
+      if(result.some(entry => entry.position === position)) continue;
+      result.push({
+        ...config,
+        position
+      });
+    }
+    return result;
+  };
+  Fancy.normalizeBars = config => {
+    if(config.lbar || config.rbar) throw new Error('FG-Grid: use sideBar for left and right panels (lbar/rbar removed)');
+    const result = [];
+    const ids = new Set();
+    const add = (value, position, id) => {
+      if(!value) return;
+      const barConfig = Array.isArray(value) ? {
+        items: value
+      } : value;
+      const barId = String(barConfig.id || id);
+      if(ids.has(barId)) throw new Error('FG-Grid: duplicate bar id ' + barId);
+      if(!positions.includes(position)) throw new Error('FG-Grid: invalid bar position ' + position);
+      if(!Array.isArray(barConfig.items)) return;
+      ids.add(barId);
+      result.push({
+        ...barConfig,
+        id: barId,
+        position,
+        items: [...barConfig.items]
+      });
+    };
+    for(const [id, position] of Object.entries(shortcuts)) add(config[id], position, id);
+    if(Array.isArray(config.bars)) config.bars.forEach((value, i) => {
+      if(value) add(value, value.position || 'top', 'bar-' + i);
+    });
+    return result;
+  };
+  Fancy.hasGroupTools = config => Fancy.normalizeSideBars(config.sideBar).some(s => (s.panels || availableTools).includes('groups')) ||
+    Fancy.normalizeBars(config).some(bar => bar.items.some(item => ['groups', 'rowGroupBar'].includes(getBarItemType(item))));
+
+  class BarItem {
+    constructor(bar, config, index){
+      const me = this;
+
+      me.bar = bar;
+      me.config = typeof config === 'string' ? {
+        type: getBarItemType(config)
+      } : {
+        ...config
+      };
+      me.type = getBarItemType(config);
+      me.id = String(me.config.id ?? (availableTools.includes(me.type) ? me.type : 'item-' + index));
+      me.el = div([BAR_ITEM, BAR_ITEM + '-' + me.type]);
+      me.el.dataset.itemId = me.id;
+      if(me.config.hidden) me.hide();
+    }
+    hide(){
+      const me = this;
+
+      if(me.bar.toolHost?.sideBarActive === me.type) me.bar.toolHost.closeSideBar();
+      me.el.hidden = true;
+      return me;
+    }
+    show(){
+      const me = this;
+
+      me.el.hidden = false;
+      return me;
+    }
+    disable(){
+      const me = this;
+
+      if(me.bar.toolHost?.sideBarActive === me.type) me.bar.toolHost.closeSideBar();
+      me.disabled = true;
+      if(me.control) me.control.disabled = true;
+      if(me.findButton) me.findButton.disabled = true;
+      return me;
+    }
+    enable(){
+      const me = this;
+
+      me.disabled = false;
+      if(me.control) me.control.disabled = false;
+      if(me.findButton) me.findButton.disabled = false;
+      return me;
+    }
+    setText(text){
+      const me = this;
+
+      me.config.text = String(text);
+      if(me.textEl) me.textEl.textContent = me.config.text;
+      return me;
+    }
+    getValue(){
+      return this.control?.value;
+    }
+    setValue(value){
+      const me = this;
+
+      if(me.control && 'value' in me.control) me.control.value = value;
+      return me;
+    }
+  }
+
+  class Bar {
+    constructor(grid, config, mount){
+      const me = this;
+
+      me.grid = grid;
+      me.id = config.id;
+      me.position = config.position;
+      me.config = config;
+      me.definitions = config.items.filter(Boolean).map(value => me.normalizeItem(value));
+      me.el = div([BAR, BAR + '-' + me.position]);
+      me.el.dataset.barId = me.id;
+      me.el.setAttribute('role', 'toolbar');
+      me.el.setAttribute('aria-label', config.label || me.id);
+      if(config.height) me.el.style.setProperty('--fg-bar-height', clampHeight(config.height, 36) + 'px');
+      me.el.addEventListener('keydown', e => e.stopPropagation());
+      me.mount = mount;
+      mount.append(me.el);
+      me.render();
+    }
+    normalizeItem(value){
+      const me = this;
+
+      const config = typeof value === 'string' ? {
+        type: getBarItemType(value)
+      } : {
+        ...value
+      };
+      const type = getBarItemType(config);
+      if(config.id === undefined) config.id = availableTools.includes(type) ? type : 'item-' + (me.nextId = (me.nextId || 0) + 1);
+      return config;
+    }
+    render(){
+      const me = this;
+
+      const grid = me.grid;
+      me.toolHost?.destroy();
+      me.toolHost = null;
+      me.el.replaceChildren();
+      me.items = new Map();
+      const toolTypes = [...new Set(me.definitions.map(getBarItemType).filter(type => availableTools.includes(type) && (type !== 'groups' || grid.rowGroupBar)))];
+      if(toolTypes.length) me.toolHost = new Fancy.ToolPanelHost(grid, {
+        position: 'top',
+        panels: toolTypes,
+        width: me.config.panelWidth || 286
+      }, grid.sideBarEl, me);
+      for(const [index, definition] of me.definitions.entries()){
+        if(!definition) continue;
+        const item = new BarItem(me, definition, index);
+        const config = item.config;
+        const type = item.type;
+        if(me.items.has(item.id)) throw new Error('FG-Grid: duplicate bar item ' + item.id);
+        me.items.set(item.id, item);
+        if(availableTools.includes(type)){
+          const controlEl = me.toolHost?.sideBarButtons?.get(type);
+          if(!controlEl){
+            item.el.hidden = true;
+          } else {
+            if(controlEl.parentElement?.classList.contains(BAR_ITEM)) throw new Error('FG-Grid: duplicate tool in bar ' + type);
+            item.control = controlEl;
+            item.el.append(controlEl);
+            if(config.text){
+              item.textEl = controlEl.querySelector(`.${SIDE_TAB_LABEL}`);
+              item.textEl.textContent = config.text;
+            }
+          }
+        } else if(type === 'separator' || type === 'spacer'){
+          item.el.setAttribute('aria-hidden', 'true');
+        } else if(type === 'rowCount' || type === 'selectionCount' || type === 'text'){
+          item.textEl = createElement('span', BAR_LABEL, config.text || '');
+          item.el.append(item.textEl);
+        } else if(type === 'rowGroupBar'){
+          item.el.classList.add(BAR_GROUP_HOST);
+          // The original RowGroupBar is mounted only once, after grid.render().
+        } else if(type === 'search'){
+          const inputEl = input(BAR_INPUT);
+          inputEl.type = 'search';
+          inputEl.placeholder = config.placeholder || 'Find...';
+          inputEl.setAttribute('aria-label', config.placeholder || 'Find in visible rows');
+          const findButtonEl = createButton('Next');
+          item.findButton = findButtonEl;
+          findButtonEl.title = 'Find next matching row';
+          const statusEl = span(BAR_SEARCH_STATUS);
+          statusEl.setAttribute('role', 'status');
+          item.control = inputEl;
+          item.el.append(inputEl, findButtonEl, statusEl);
+          const run = () => me.findNext(item, statusEl);
+          findButtonEl.addEventListener('click', run);
+          inputEl.addEventListener('keydown', e => {
+            if(e.key === 'Enter'){
+              e.preventDefault();
+              run();
+            }
+          });
+          inputEl.addEventListener('input', () => {
+            item.lastQuery = null;
+            statusEl.textContent = '';
+          });
+        } else if(type === 'input' || type === 'select'){
+          const controlEl = createElement(type === 'select' ? 'select' : 'input', BAR_INPUT);
+          if(type === 'input'){
+            controlEl.type = config.inputType || 'text';
+            controlEl.placeholder = config.placeholder || '';
+          } else (config.options || []).forEach(option => {
+            const optionConfig = typeof option === 'object' ? option : {
+              value: option,
+              text: option
+            };
+            const el = createElement('option', '', optionConfig.text ?? optionConfig.label ?? optionConfig.value);
+            el.value = String(optionConfig.value);
+            controlEl.append(el);
+          });
+          controlEl.setAttribute('aria-label', config.label || config.placeholder || item.id);
+          if(config.value !== undefined) controlEl.value = config.value;
+          controlEl.addEventListener('change', event => config.onChange?.({
+            grid,
+            bar: me,
+            item,
+            event,
+            value: controlEl.value
+          }));
+          item.control = controlEl;
+          item.el.append(controlEl);
+        } else if(type === 'component'){
+          const element = config.render?.({
+            grid,
+            bar: me,
+            item
+          });
+          if(element?.nodeType === 1) item.el.append(element);
+        } else {
+          const controlEl = createButton('');
+          if(config.icon) controlEl.append(createBarIcon(config.icon));
+          const labelEl = createElement('span', '', config.text || (config.icon ? '' : type === 'button' ? 'Button' : type));
+          if(config.text || !config.icon) controlEl.append(labelEl);
+          item.textEl = labelEl;
+          if(config.tooltip || config.text){
+            controlEl.title = config.tooltip || config.text;
+            controlEl.setAttribute('aria-label', config.tooltip || config.text);
+          }
+          controlEl.addEventListener('click', event => config.handler?.({
+            grid,
+            bar: me,
+            item,
+            event
+          }));
+          if(type === 'toggle'){
+            controlEl.setAttribute('aria-pressed', String(!!config.pressed));
+            controlEl.addEventListener('click', event => {
+              const pressed = controlEl.getAttribute('aria-pressed') !== 'true';
+              controlEl.setAttribute('aria-pressed', String(pressed));
+              config.onChange?.({
+                grid,
+                bar: me,
+                item,
+                event,
+                value: pressed
+              });
+            });
+          }
+          item.control = controlEl;
+          item.el.append(controlEl);
+        }
+        if(config.disabled) item.disable();
+        me.el.append(item.el);
+      }
+      me.refresh();
+      if(grid.gridEl){
+        grid.mountRowGroupBar();
+        grid.syncToolPanelTabs();
+      }
+    }
+    findNext(item, statusEl){
+      const me = this;
+      const grid = me.grid;
+      const store = grid.store;
+      const query = item.control.value.trim().toLowerCase();
+
+      if(!query){
+        statusEl.textContent = '';
+        return;
+      }
+      const count = store.getDisplayedDataTotal();
+      const start = item.lastQuery === query ? (item.lastIndex + 1) % Math.max(count, 1) : 0;
+      const columns = grid.columns.filter(currentColumn => !currentColumn.hidden && currentColumn.index !== undefined && !currentColumn.$isRowGroupColumn && currentColumn.type !== 'order');
+      for(let offset = 0; offset < count; offset++){
+        const index = (start + offset) % count;
+        const rowItem = store.getItemByRowIndex(index);
+        if(!rowItem || rowItem.$isGroupRow) continue;
+        const match = columns.some(currentColumn => String(currentColumn.getter ? currentColumn.getter({
+          item: rowItem,
+          column: currentColumn
+        }) : rowItem[currentColumn.index] ?? '').toLowerCase().includes(query));
+        if(!match) continue;
+        const scroller = grid.scroller;
+        scroller.calcMaxScrollTop();
+        const top = Math.max(0, Math.min(index * grid.rowHeight, scroller.maxScrollTop));
+        scroller.scrollTop = top;
+        scroller.updateScrollTop();
+        scroller.syncBodyScroll();
+        grid.renderVisibleRows();
+        grid.removeNotNeededRows();
+        item.lastQuery = query;
+        item.lastIndex = index;
+        statusEl.textContent = 'Row ' + (index + 1);
+        return;
+      }
+      statusEl.textContent = 'No matches';
+    }
+    refresh(){
+      const me = this;
+
+      if(!me.grid.store) return;
+      const store = me.grid.store;
+      const count = store.getDataTotal();
+      const displayed = store.getDisplayedDataTotal();
+      me.items?.forEach(item => {
+        if(item.type === 'rowCount'){
+          item.textEl.textContent = (displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()) + ' rows';
+        } else if(item.type === 'selectionCount'){
+          const selected = store.rowGroups.length ? me.grid.getSelection().length : store.selectedItemsMap.size;
+          item.textEl.textContent = selected.toLocaleString() + ' selected';
+        }
+      });
+      me.toolHost?.updateSideBarBadges();
+    }
+    getItem(id){
+      return this.items.get(id);
+    }
+    add(config){
+      const me = this;
+
+      const next = me.normalizeItem(config);
+      if(me.items.has(String(next.id)) || (availableTools.includes(getBarItemType(next)) && [...me.items.values()].some(item => item.type === getBarItemType(next)))) return me;
+      me.definitions.push(next);
+      me.render();
+      return me;
+    }
+    remove(id){
+      const me = this;
+
+      const item = me.items.get(id);
+      if(!item) return false;
+      me.definitions = me.definitions.filter(definition => String(definition.id) !== String(id));
+      me.render();
+      return true;
+    }
+    hide(){
+      const me = this;
+
+      me.toolHost?.closeSideBar();
+      me.el.hidden = true;
+    }
+    show(){
+      this.el.hidden = false;
+    }
+    destroy(){
+      const me = this;
+
+      me.toolHost?.destroy();
+      me.el.remove();
+    }
+  }
+  /**
+   * @mixin GridMixinBars
+   */
+  const GridMixinBars = {
+    initBarsLayout(){
+      const me = this;
+
+      const bars = Fancy.normalizeBars(me);
+      const sideBars = Fancy.normalizeSideBars(me.sideBar);
+      me.barInstances = new Map();
+      if(!bars.length && !sideBars.length) return;
+      const shell = div([BARS_SHELL, 'fg-theme-' + me.theme]);
+      const top = div([BARS_EDGE, BARS_TOP]);
+      const middle = div(BARS_MIDDLE);
+      const left = div([BARS_EDGE, BARS_LEFT]);
+      const right = div([BARS_EDGE, BARS_RIGHT]);
+      const host = div(SIDE_GRID_HOST);
+      me.sideBarHostEl = host;
+      me.sideBarEl = shell;
+      me.barLayout = {
+        top,
+        left,
+        right
+      };
+      if(sideBars.some(s => s.position === 'left') && sideBars.some(s => s.position === 'right')) shell.classList.add(DUAL_DOCKS);
+      middle.append(left, host, right);
+      shell.append(top, middle);
+      me.containerEl.append(shell);
+      for(const config of bars) me.barInstances.set(config.id, new Bar(me, config, me.barLayout[config.position]));
+    },
+    mountRowGroupBar(){
+      const me = this;
+
+      if(!me.rowGroupBarEl) return;
+      const bar = [...(me.barInstances?.values() || [])].find(bar => [...bar.items.values()].some(item => item.type === 'rowGroupBar'));
+      const item = bar && [...bar.items.values()].find(item => item.type === 'rowGroupBar');
+      if(item){
+        if(me.rowGroupBarEl.parentElement !== item.el) item.el.append(me.rowGroupBarEl);
+      } else if(me.rowGroupBarEl.parentElement !== me.gridEl) me.gridEl.prepend(me.rowGroupBarEl);
+    },
+    getBar(id){
+      return this.barInstances?.get(id);
+    },
+    getBarItem(barId, itemId){
+      const me = this;
+
+      if(itemId !== undefined) return me.getBar(barId)?.getItem(itemId);
+      return [...(me.barInstances?.values() || [])].map(bar => bar.getItem(barId)).find(Boolean);
+    },
+    showBar(id){
+      this.getBar(id)?.show();
+    },
+    hideBar(id){
+      this.getBar(id)?.hide();
+    },
+    openToolPanel(panel, barId = 'tbar'){
+      this.getBar(barId)?.toolHost?.openSideBar(panel);
+    },
+    closeToolPanel(barId){
+      const me = this;
+
+      if(barId) me.getBar(barId)?.toolHost?.closeSideBar();
+      else me.barInstances?.forEach(bar => bar.toolHost?.closeSideBar());
+    },
+    getOpenToolPanel(barId = 'tbar'){
+      return this.getBar(barId)?.toolHost?.getOpenSideBarPanel() || null;
+    },
+    refreshBars(){
+      this.barInstances?.forEach(bar => bar.refresh());
+    },
+    destroyBars(){
+      const me = this;
+
+      me.barInstances?.forEach(bar => bar.destroy());
+      me.barInstances?.clear();
+    }
+  };
+
+  Object.assign(Grid.prototype, GridMixinBars);
 })();
 
 require('../styles/fg-grid.css');

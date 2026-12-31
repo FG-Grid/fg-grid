@@ -3,6 +3,31 @@
    * @mixin StoreMixinSort
    */
   const StoreMixinSort = {
+    // Sorters use native application order (least significant priority first).
+    setSorters(sorters){
+      const me = this;
+
+      me.prevIdRowIndexesMap = me.idRowIndexesMap;
+      if(!sorters.length){
+        me.clearSort();
+        if(!me.rowGroups.length && !me.filters.length){
+          delete me.displayedData;
+          delete me.prevAction;
+        } else if(me.filters.length) me.prevAction = 'filter';
+        return;
+      }
+      me.sorters = sorters;
+      if(me.rowGroups.length){
+        me.sortedData = me.filters.length ? me.sortGroupDataForFiltering() : me.sortGroupData();
+        me.displayedData = me.sortedData;
+        me.idRowIndexesMap = new Map();
+        me.sortedData.forEach((item, index) => {
+          me.idRowIndexesMap.set(item.id, index);
+          item.rowIndex = index;
+        });
+      } else me.reSort();
+      me.prevAction = 'sort';
+    },
     reSort() {
       const me = this;
       let data;
@@ -297,13 +322,16 @@
 
               rowOrder = new Uint32Array(N);
               let writeFalse = 0;
-              let writeTrue = N - 1;
+              let writeTrue = 0;
+              for(let i = 0; i < N; i++){
+                if(values[i] === 0) writeTrue++;
+              }
 
               for (let i = 0; i < N; i++) {
                 if (values[i] === 0) {
                   rowOrder[writeFalse++] = i;
                 } else {
-                  rowOrder[writeTrue--] = i;
+                  rowOrder[writeTrue++] = i;
                 }
               }
 
@@ -425,13 +453,16 @@
 
               rowOrder = new Uint32Array(N);
               let writeTrue = 0;
-              let writeFalse = N - 1;
+              let writeFalse = 0;
+              for(let i = 0; i < N; i++){
+                if(values[i] === 1) writeFalse++;
+              }
 
               for (let i = 0; i < N; i++) {
                 if (values[i] === 1) {
                   rowOrder[writeTrue++] = i;
                 } else {
-                  rowOrder[writeFalse--] = i;
+                  rowOrder[writeFalse++] = i;
                 }
               }
 

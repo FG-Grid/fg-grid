@@ -23,7 +23,8 @@
    */
   const GridMixinKeyNavigation = {
     initKeyNavigation(){
-      document.body.addEventListener('keydown', this.onKeyDown.bind(this));
+      this.keyNavigationHandler = this.onKeyDown.bind(this);
+      document.body.addEventListener('keydown', this.keyNavigationHandler);
     },
     onKeyDown(event){
       const me = this;

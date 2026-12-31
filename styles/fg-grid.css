@@ -1506,3 +1506,1140 @@
 .fg-nested-header-groups > .fg-header-cell > .fg-header-cell-resize {
   right: 0;
 }
+
+/* Native FG-Grid side tools */
+.fg-side-layout {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--grid-header-cell-color);
+  background: var(--grid-header-bg);
+  font-family: var(--font-family);
+}
+
+.fg-side-layout *,
+.fg-side-layout *::before,
+.fg-side-layout *::after {
+  box-sizing: border-box;
+}
+
+.fg-side-layout.fg-side-left {
+  flex-direction: row-reverse;
+}
+
+.fg-side-grid-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fg-side-dock {
+  --fg-side-line: var(--grid-header-bottom-color);
+  --fg-side-line-width: var(--grid-header-bottom-width);
+  --fg-side-duration: 240ms;
+  display: flex;
+  flex: 0 0 auto;
+  position: relative;
+  min-width: 0;
+  max-width: min(76%, 540px);
+  height: 100%;
+  border-block: var(--fg-side-line-width) solid var(--fg-side-line);
+  border-inline-end: var(--fg-side-line-width) solid var(--fg-side-line);
+  background: var(--grid-header-bg);
+  font-size: var(--grid-header-cell-font-size, 12px);
+  font-weight: var(--grid-header-cell-font-weight, 600);
+}
+
+.fg-side-left .fg-side-dock {
+  flex-direction: row-reverse;
+  border-inline-end: 0;
+  border-inline-start: var(--fg-side-line-width) solid var(--fg-side-line);
+}
+
+.fg-side-dock [hidden] {
+  display: none !important;
+}
+
+.fg-side-panel {
+  width: var(--fg-side-width, 260px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 1;
+  visibility: visible;
+  transition: width var(--fg-side-duration) cubic-bezier(.2, .7, .2, 1), opacity 150ms ease, visibility 0s;
+}
+
+.fg-side-resize {
+  width: 5px;
+  flex: 0 0 auto;
+  position: relative;
+  overflow: hidden;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  transition: width var(--fg-side-duration) cubic-bezier(.2, .7, .2, 1), opacity 150ms ease;
+}
+
+.fg-side-left .fg-side-resize {
+  border: 0;
+}
+
+.fg-side-resize:hover,
+.fg-side-resize:focus-visible {
+  background: var(--grid-cell-active-box-shadow-color);
+}
+
+.fg-side-rail {
+  width: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px 2px;
+  background: var(--grid-header-bg);
+  border-inline-start: var(--fg-side-line-width) solid var(--fg-side-line);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.fg-side-left .fg-side-rail {
+  border-inline-start: 0;
+  border-inline-end: var(--fg-side-line-width) solid var(--fg-side-line);
+}
+
+.fg-side-dock button,
+.fg-side-dock .fg-side-search {
+  font: inherit;
+  color: inherit;
+}
+
+.fg-side-button {
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 5px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.fg-side-button:hover:not(:disabled),
+.fg-side-active {
+  background: var(--grid-row-hover-bg);
+}
+
+.fg-side-button:disabled {
+  opacity: .33;
+  cursor: default;
+}
+
+.fg-side-dock :focus-visible {
+  outline: 2px solid #5997cb;
+  outline-offset: -2px;
+}
+
+.fg-side-tab {
+  width: 100%;
+  height: auto;
+  min-height: 84px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 0;
+  border: var(--grid-border-width) solid transparent;
+  border-radius: 4px;
+  font-size: var(--grid-header-cell-font-size, 12px) !important;
+  font-weight: var(--grid-header-cell-font-weight, 600);
+}
+
+.fg-side-tab.fg-side-active,
+.fg-side-tab.fg-side-active:hover:not(:disabled) {
+  background-color: var(--grid-header-bg);
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-radius: 4px;
+  box-shadow: none;
+  color: var(--grid-header-cell-color);
+  font-weight: var(--grid-header-cell-font-weight, 600);
+}
+
+.fg-side-dock svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.fg-side-tab svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.fg-side-tab span {
+  display: block;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-height: 1;
+  letter-spacing: .1px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.fg-side-heading {
+  height: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 10px;
+  border-bottom: var(--fg-side-line-width) solid var(--fg-side-line);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.fg-side-heading strong {
+  font-size: var(--grid-header-cell-font-size, 12px);
+  font-weight: var(--grid-header-cell-font-weight, 600);
+}
+
+.fg-side-search {
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  border: var(--fg-side-line-width) solid var(--fg-side-line);
+  border-radius: 4px;
+  background: var(--filter-field-bg);
+  padding: 4px 8px;
+  outline: none;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.fg-side-search {
+  margin: 8px 9px 4px;
+}
+
+.fg-side-content {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 0 9px 9px;
+}
+
+.fg-side-summary {
+  min-height: 32px;
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: inherit;
+  color: var(--grid-header-cell-color);
+  white-space: nowrap;
+}
+
+.fg-side-summary button {
+  font-weight: 600;
+  color: var(--grid-header-cell-color);
+}
+
+.fg-side-column {
+  min-height: 34px;
+  border-bottom: var(--fg-side-line-width) solid var(--fg-side-line);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fg-side-column-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.fg-side-column-label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fg-side-column input {
+  margin: 0 0 0 3px;
+  accent-color: #537a9c;
+  flex: none;
+}
+
+.fg-side-column button {
+  padding: 3px;
+}
+
+.fg-side-column button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fg-side-muted,
+.fg-side-empty {
+  color: var(--grid-cell-color);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.fg-side-group-label {
+  font-size: inherit;
+  font-weight: var(--grid-header-cell-font-weight, 600);
+  color: var(--grid-cell-color);
+  padding: 11px 3px 4px;
+  overflow-wrap: anywhere;
+}
+
+.fg-side-draggable .fg-side-column-label {
+  cursor: grab;
+}
+
+.fg-side-drop-target {
+  border-top: 2px solid #537a9c;
+}
+
+
+/* Animated dock width, without overlaying the grid or animating direct pointer resizing. */
+.fg-side-dock.fg-side-closed .fg-side-panel {
+  width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, var(--fg-side-duration);
+}
+
+.fg-side-dock.fg-side-closed .fg-side-resize {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fg-side-resize::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 2px;
+  width: var(--fg-side-line-width);
+  background: var(--fg-side-line);
+}
+
+.fg-side-dock.fg-side-resizing .fg-side-panel,
+.fg-side-dock.fg-side-resizing .fg-side-resize {
+  transition: none;
+}
+
+.fg-side-dock .fg-side-native-filter-icon {
+  fill: currentColor;
+  stroke: none;
+}
+
+.fg-side-dock .fg-side-native-filter-icon path {
+  fill: currentColor;
+  stroke: none;
+}
+
+.fg-side-filter-indicator {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--svg-header-filter-color);
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .fg-side-dock .fg-side-panel,
+  .fg-side-dock .fg-side-resize {
+    transition: none;
+  }
+}
+
+/* Filters use the same selected-card style as Sorters, with the native FilterField below. */
+.fg-side-filter-list:empty {
+  display: none;
+}
+
+.fg-filter-multiple .fg-filter-field-input {
+  cursor: pointer;
+}
+
+.fg-filter-multiple .fg-filter-field-sign {
+  cursor: pointer;
+}
+
+.fg-side-group-item.fg-side-filter-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  cursor: default;
+  touch-action: auto;
+}
+
+.fg-side-filter-item-heading {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fg-side-filter-item-heading .fg-side-group-name {
+  padding-left: 2px;
+}
+
+.fg-side-native-field {
+  height: var(--grid-cell-line-height, 27px);
+  min-width: 0;
+}
+
+.fg-side-native-field .fg-filter-field {
+  box-sizing: border-box;
+}
+
+.fg-side-dock .fg-side-native-field .fg-filter-field-input {
+  font-family: var(--font-family);
+  font-size: var(--filter-field-font-size);
+  color: var(--filter-field-cell-color);
+  min-width: 0;
+  font-weight: 400;
+}
+
+.fg-side-dock .fg-side-native-field svg {
+  fill: currentColor;
+  stroke: none;
+  width: 17px;
+  height: 17px;
+}
+
+.fg-side-dock .fg-side-native-field .fg-filter-field-sign {
+  color: var(--svg-filter-sign-color);
+}
+
+.fg-side-filter-popup {
+  z-index: 10001;
+}
+
+/* Match the header filter input's border, color, typography and square shape. */
+.fg-side-dock .fg-side-search {
+  height: calc(var(--grid-cell-line-height, 27px) + 2px);
+  border: 1px solid var(--filter-field-input-border-color);
+  border-radius: 0;
+  padding: 4px;
+  font-family: var(--font-family);
+  font-size: var(--filter-field-font-size);
+  color: var(--filter-field-cell-color);
+  font-weight: 400;
+}
+
+/* Groups tools: the same tokens as the existing top RowGroupBar. */
+.fg-side-group-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 0 6px;
+  min-height: 32px;
+}
+
+.fg-side-group-empty {
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--grid-border-color);
+  border-radius: 4px;
+  color: var(--grid-header-cell-color);
+  font-weight: 400;
+}
+
+.fg-side-group-empty svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fg-side-group-item {
+  display: flex;
+  align-items: center;
+  min-height: 29px;
+  gap: 2px;
+  background-color: var(--grid-header-bg);
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-radius: 4px;
+  padding: 3px;
+  color: var(--grid-header-cell-color);
+  font-size: var(--grid-header-cell-font-size);
+  font-weight: var(--grid-header-cell-font-weight);
+  cursor: grab;
+}
+
+.fg-side-group-grip {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--svg-text-color);
+  cursor: grab;
+}
+
+.fg-side-group-grip svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fg-side-group-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fg-side-group-item .fg-side-button,
+.fg-side-group-available .fg-side-button {
+  padding: 2px;
+  flex: none;
+}
+
+.fg-side-group-item .fg-side-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fg-side-group-available {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 33px;
+  padding: 2px 3px;
+  border-bottom: var(--fg-side-line-width) solid var(--fg-side-line);
+  cursor: grab;
+}
+
+.fg-side-group-dragging {
+  opacity: .55;
+}
+
+.fg-side-group-drop-active {
+  box-shadow: inset 0 2px var(--grid-cell-active-box-shadow-color);
+}
+
+.fg-side-group-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 2px 0 8px;
+}
+
+.fg-side-group-actions button {
+  border: 1px solid var(--grid-border-color);
+  font-weight: 400;
+  padding: 4px;
+}
+
+.fg-side-group-actions svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fg-side-group-status {
+  font-weight: 400;
+  color: var(--grid-header-cell-color);
+}
+
+.fg-side-group-status:empty {
+  display: none;
+}
+
+/* Optional horizontal tools layout. Menus are anchored to their trigger and
+   float over the grid rather than changing virtual column geometry. */
+.fg-side-layout.fg-side-top {
+  position: relative;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.fg-side-top .fg-side-grid-host {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.fg-side-top .fg-side-grid-host .fg-grid {
+  border-top: 0;
+}
+
+.fg-side-top .fg-side-dock {
+  order: -1;
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  max-width: none;
+  height: 38px;
+  flex: 0 0 38px;
+  overflow: visible;
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-bottom: var(--grid-header-bottom-width) solid var(--grid-header-bottom-color);
+}
+
+.fg-side-top .fg-side-rail {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.fg-side-top .fg-side-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.fg-side-top .fg-side-tab {
+  width: auto;
+  height: 30px;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+}
+
+.fg-side-top .fg-side-tab span {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+
+.fg-side-top .fg-side-tab-count {
+  min-width: 17px;
+  padding: 1px 5px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid var(--grid-header-bottom-color);
+  background: var(--grid-body-bg);
+  font-size: 11px;
+  font-weight: var(--grid-header-cell-font-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-side-top .fg-side-panel,
+.fg-side-top .fg-side-dock.fg-side-closed .fg-side-panel {
+  position: absolute;
+  z-index: 21;
+  top: calc(100% + 4px);
+  left: var(--fg-side-popover-left, 5px);
+  width: min(var(--fg-side-width, 286px), calc(100% - 10px));
+  height: max-content;
+  max-height: var(--fg-side-popover-height, 420px);
+  min-height: 0;
+  background: var(--grid-header-bg);
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-radius: 4px;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, .1);
+  transition: opacity 140ms ease, transform 140ms ease, visibility 0s;
+}
+
+.fg-side-top .fg-side-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.fg-side-top .fg-side-dock.fg-side-closed .fg-side-panel {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-5px);
+  pointer-events: none;
+  transition-delay: 0s, 0s, 140ms;
+}
+
+.fg-side-top .fg-side-top-above .fg-side-panel,
+.fg-side-top .fg-side-top-above.fg-side-closed .fg-side-panel {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.fg-side-top .fg-side-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fg-side-top .fg-side-content .fg-side-group-drop {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .fg-side-top .fg-side-panel,
+  .fg-side-top .fg-side-dock.fg-side-closed .fg-side-panel {
+    transition: none;
+  }
+}
+
+/* Applied settings are distinct from an open popup. */
+.fg-side-top .fg-side-tab.fg-side-tab-has-settings,
+.fg-side-top .fg-side-tab.fg-side-tab-has-settings:hover:not(:disabled),
+.fg-side-top .fg-side-tab.fg-side-tab-has-settings.fg-side-active {
+  background-color: var(--grid-header-bg);
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-radius: 4px;
+  color: var(--grid-header-cell-color);
+}
+
+.fg-side-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 0 6px;
+}
+
+.fg-side-group-hint {
+  padding: 5px 2px 9px;
+  color: var(--grid-cell-color);
+  font-weight: 400;
+}
+
+.fg-side-group-picker {
+  margin: 3px 0 8px;
+  min-width: 0;
+}
+
+.fg-side-group-picker .fg-side-group-add {
+  width: 100%;
+  height: 30px;
+  justify-content: flex-start;
+  padding: 3px 7px;
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  background: var(--filter-field-bg);
+  font-weight: 400;
+}
+
+.fg-side-group-add span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fg-side-group-add>svg:last-child {
+  transform: rotate(90deg);
+  transition: transform 150ms ease;
+}
+
+.fg-side-group-add[aria-expanded="true"]>svg:last-child {
+  transform: rotate(-90deg);
+}
+
+.fg-side-group-options {
+  margin-top: 4px;
+  padding: 4px;
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  border-radius: 4px;
+  background: var(--filter-field-bg);
+}
+
+.fg-side-group-options .fg-side-search {
+  display: block;
+  width: 100%;
+  margin: 0 0 4px;
+}
+
+.fg-side-group-choices {
+  max-height: 150px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.fg-side-group-choice {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 28px;
+  white-space: normal;
+  text-align: left;
+}
+
+.fg-side-group-list .fg-side-group-item {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.fg-side-group-actions {
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: var(--fg-side-line-width) solid var(--fg-side-line);
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .fg-side-group-add>svg:last-child {
+    transition: none;
+  }
+}
+
+/* Universal Bars and independent tool panel hosts. All geometries are measured
+   from the central grid host by the existing FG scroller. */
+.fg-bars-shell {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  color: var(--grid-header-cell-color);
+  font-family: var(--font-family);
+}
+
+.fg-bars-shell *,
+.fg-bars-shell *::before,
+.fg-bars-shell *::after {
+  box-sizing: border-box;
+}
+
+.fg-bars-shell [hidden] {
+  display: none !important;
+}
+
+.fg-bars-middle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fg-bars-middle>.fg-side-grid-host {
+  flex: 1 1 0;
+  min-width: 70px;
+  min-height: 0;
+}
+
+.fg-bars-edge {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+
+.fg-bars-top {
+  flex-direction: column;
+  width: 100%;
+}
+
+.fg-bars-left,
+.fg-bars-right {
+  flex-direction: row;
+  max-width: calc(100% - 70px);
+}
+
+.fg-dual-docks .fg-bars-left,
+.fg-dual-docks .fg-bars-right {
+  max-width: calc((100% - 70px)/2);
+}
+
+.fg-bars-shell .fg-dock-side {
+  width: auto;
+  min-width: 34px;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+.fg-bars-shell .fg-dock-side .fg-side-dock {
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fg-bars-shell .fg-dock-side .fg-side-panel {
+  flex: 1 1 auto;
+}
+
+.fg-bars-shell .fg-dock-side .fg-side-rail {
+  flex-shrink: 0;
+}
+
+.fg-bars-shell .fg-legacy-top {
+  height: 38px;
+  flex: 0 0 38px;
+  overflow: visible;
+}
+
+.fg-bars-shell .fg-legacy-top .fg-side-dock {
+  height: 38px;
+}
+
+.fg-bars-shell .fg-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 6px;
+  background: var(--grid-header-bg);
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  font-size: var(--grid-header-cell-font-size);
+  font-weight: var(--grid-header-cell-font-weight);
+  color: var(--grid-header-cell-color);
+}
+
+.fg-bar-top {
+  width: 100%;
+  height: var(--fg-bar-height, 36px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.fg-bar-top::-webkit-scrollbar {
+  display: none;
+}
+
+.fg-bars-top>.fg-bar {
+  border-bottom: 0;
+}
+
+.fg-bar-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 0 auto;
+  gap: 5px;
+}
+
+.fg-bar-item-spacer {
+  flex: 1 1 0;
+  min-width: 4px;
+}
+
+.fg-bar-item-separator {
+  height: 18px;
+  width: var(--grid-border-width);
+  background: var(--grid-border-color);
+  margin: 0 3px;
+}
+
+.fg-bar button,
+.fg-bar input,
+.fg-bar select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+
+.fg-bar .fg-bar-button,
+.fg-bar .fg-side-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  height: 28px;
+  min-height: 0;
+  padding: 3px 8px;
+  width: auto;
+  cursor: pointer;
+  border: var(--grid-border-width) solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  flex-direction: row;
+}
+
+.fg-bar .fg-bar-button:hover,
+.fg-bar .fg-side-tab:hover {
+  background: var(--grid-row-hover-bg);
+}
+
+.fg-bar .fg-bar-button[aria-pressed=true],
+.fg-bar .fg-side-tab.fg-side-active,
+.fg-bar .fg-side-tab.fg-side-tab-has-settings {
+  border-color: var(--grid-border-color);
+  background: var(--grid-header-bg);
+}
+
+.fg-bar .fg-side-tab span {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  line-height: 1.2;
+}
+
+.fg-bar .fg-side-tab-count {
+  min-width: 17px;
+  padding: 1px 5px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid var(--grid-header-bottom-color);
+  background: var(--grid-body-bg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-bar .fg-side-tab svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fg-bar .fg-side-tab .fg-side-native-filter-icon,
+.fg-bar .fg-side-tab .fg-side-native-filter-icon path {
+  fill: currentColor;
+  stroke: none;
+}
+
+.fg-bar button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.fg-bar input,
+.fg-bar select {
+  border: var(--grid-border-width) solid var(--grid-border-color);
+  height: 27px;
+  border-radius: 4px;
+  background: var(--filter-field-bg);
+  padding: 4px 7px;
+  font-weight: 400;
+}
+
+.fg-bar-input[type=search] {
+  width: 130px;
+}
+
+.fg-bar-label,
+.fg-bar-search-status {
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.fg-bar-custom-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.fg-bar-group-host {
+  flex: 1 1 80px;
+  overflow: hidden;
+}
+
+.fg-bar-group-host .fg-row-group-bar {
+  width: 100%;
+  border: 0;
+  height: 100% !important;
+}
+
+.fg-side-sorter-list:empty {
+  display: none;
+}
+
+.fg-side-sorter-item .fg-side-button {
+  font-weight: 400;
+}
+
+.fg-side-sorter-item .fg-side-button:nth-child(3) {
+  max-width: 83px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+/* Narrow docks: retain keyboard/drag ordering; buttons remain reachable. */
+.fg-side-sorter-item {
+  flex-wrap: wrap;
+}
+
+.fg-side-sorter-item .fg-side-group-name {
+  min-width: 40px;
+}
+
+.fg-tool-layer.fg-side-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1100;
+  background: transparent;
+  overflow: visible;
+}
+
+.fg-tool-layer.fg-side-top .fg-side-dock {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  flex: none;
+  pointer-events: none;
+  border: 0;
+  background: transparent;
+}
+
+.fg-tool-layer.fg-side-top .fg-side-panel,
+.fg-tool-layer.fg-side-top .fg-side-dock.fg-side-closed .fg-side-panel {
+  top: var(--fg-tool-y, 0px);
+  bottom: auto;
+  left: var(--fg-side-popover-left, 5px);
+  pointer-events: auto;
+}
+
+.fg-tool-layer.fg-side-top .fg-side-dock.fg-tool-above .fg-side-panel {
+  top: auto;
+  bottom: calc(var(--fg-tool-root-height, 100%) - var(--fg-tool-y, 0px));
+}
+
+.fg-tool-layer.fg-side-top .fg-side-dock.fg-side-closed .fg-side-panel {
+  pointer-events: none;
+}
+
+.fg-bars-left,
+.fg-bars-right {
+  overflow: hidden;
+}
+
+.fg-bar-custom-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fg-bar-custom-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fg-bar-custom-icon svg path[fill] {
+  stroke: none;
+}

@@ -1,5 +1,5 @@
 import { Column, RenderParams } from './grid/Column';
-import { Grid, GridConfig } from './grid/Grid';
+import { Grid, GridConfig, SideBarConfig, SideBarPanel, SideBarPosition, BarPosition, BarConfig, BarItemType, BarItemDef, BarItemConfig, BarItemInstance, BarInstance, BarItemContext } from './grid/Grid';
 
 interface CurrencyParams {
   value: unknown;
@@ -76,6 +76,77 @@ declare const Fancy : {
     FILTER_FIELD_LIST: string;
     FILTER_FIELD_LIST_ITEM: string;
     FILTER_FIELD_LIST_ITEM_TEXT: string;
+    BAR: string;
+    BAR_BUTTON: string;
+    BAR_CUSTOM_ICON: string;
+    BAR_GROUP_HOST: string;
+    BAR_INPUT: string;
+    BAR_ITEM: string;
+    BAR_LABEL: string;
+    BAR_SEARCH_STATUS: string;
+    BARS_EDGE: string;
+    BARS_LEFT: string;
+    BARS_MIDDLE: string;
+    BARS_RIGHT: string;
+    BARS_SHELL: string;
+    BARS_TOP: string;
+    DOCK_SIDE: string;
+    DUAL_DOCKS: string;
+    FILTER_MULTIPLE: string;
+    LEGACY_TOP: string;
+    SIDE_ACTIVE: string;
+    SIDE_BUTTON: string;
+    SIDE_CLOSED: string;
+    SIDE_COLUMN: string;
+    SIDE_COLUMN_LABEL: string;
+    SIDE_CONTENT: string;
+    SIDE_DOCK: string;
+    SIDE_DRAGGABLE: string;
+    SIDE_DROP_TARGET: string;
+    SIDE_EMPTY: string;
+    SIDE_FILTER_INDICATOR: string;
+    SIDE_FILTER_ITEM: string;
+    SIDE_FILTER_ITEM_HEADING: string;
+    SIDE_FILTER_LIST: string;
+    SIDE_FILTER_POPUP: string;
+    SIDE_GRID_HOST: string;
+    SIDE_GROUP_ACTIONS: string;
+    SIDE_GROUP_ADD: string;
+    SIDE_GROUP_CHOICE: string;
+    SIDE_GROUP_CHOICES: string;
+    SIDE_GROUP_DRAGGING: string;
+    SIDE_GROUP_DROP_ACTIVE: string;
+    SIDE_GROUP_GRIP: string;
+    SIDE_GROUP_HINT: string;
+    SIDE_GROUP_ITEM: string;
+    SIDE_GROUP_LABEL: string;
+    SIDE_GROUP_LIST: string;
+    SIDE_GROUP_NAME: string;
+    SIDE_GROUP_OPTIONS: string;
+    SIDE_GROUP_PICKER: string;
+    SIDE_GROUP_STATUS: string;
+    SIDE_HEADING: string;
+    SIDE_LAYOUT: string;
+    SIDE_LEFT: string;
+    SIDE_MUTED: string;
+    SIDE_NATIVE_FIELD: string;
+    SIDE_NATIVE_FILTER_ICON: string;
+    SIDE_PANEL: string;
+    SIDE_RAIL: string;
+    SIDE_RESIZE: string;
+    SIDE_RESIZING: string;
+    SIDE_SEARCH: string;
+    SIDE_SORTER_ITEM: string;
+    SIDE_SORTER_LIST: string;
+    SIDE_SUMMARY: string;
+    SIDE_TAB: string;
+    SIDE_TAB_COUNT: string;
+    SIDE_TAB_HAS_SETTINGS: string;
+    SIDE_TAB_LABEL: string;
+    SIDE_TOP: string;
+    SIDE_TOP_ABOVE: string;
+    TOOL_ABOVE: string;
+    TOOL_LAYER: string;
     SORT_ORDER: string;
     SORT_ASC: string;
     SORT_DESC: string;
@@ -128,5 +199,16 @@ export {
   Grid,
   Column,
   GridConfig,
+  SideBarConfig,
+  SideBarPanel,
+  SideBarPosition,
+  BarPosition,
+  BarConfig,
+  BarItemType,
+  BarItemDef,
+  BarItemConfig,
+  BarItemInstance,
+  BarInstance,
+  BarItemContext,
   RenderParams
 }

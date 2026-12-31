@@ -42,3 +42,6 @@ import './components/StringField.js';
 import './components/NumberField.js';
 import './components/DateField.js';
 import './components/Combo.js';
+
+import './mixins/SideBar.js';
+import './mixins/Bars.js';

@@ -130,13 +130,24 @@
       me.renderedRowsIdMap = new Map();
       me.columnsIdIndexMap = new Map();
 
+      if(Fancy.hasGroupTools(config) && config.rowGroupBar === undefined){
+        config.rowGroupBar = true;
+      }
+
       config = me.prepareConfig(config);
 
       Object.assign(me, config);
 
       me.reSetColumnsIdIndexMap();
       me.checkInitialSize();
+      me.initBarsLayout();
+      me.initSideBar();
       me.checkSize();
+
+      if(me.sideBarHostEl && me.flexAmount){
+        me.calcFlexColumns(null, me.width);
+      }
+
       me.initScroller();
       me.render();
       const scroller = me.scroller;
@@ -152,6 +163,7 @@
       me.activeCell && me.initKeyNavigation();
 
       me.ons();
+      me.renderSideBarPanel();
 
       me.onReady?.(me);
     }
@@ -195,10 +207,11 @@
 
       gridEl.setAttribute('id', me.id);
 
-      me.containerEl.appendChild(gridEl);
+      (me.sideBarHostEl || me.containerEl).appendChild(gridEl);
       me.gridEl = gridEl;
 
       me.rowGroupBar && me.renderRowGroupBar();
+      me.mountRowGroupBar();
       me.renderHeader();
       me.filterBar && me.renderFilterBar();
       me.renderBody();
@@ -497,6 +510,10 @@
         storeConfig.dataIndexes = dataIndexes;
       }
 
+      if(Fancy.hasGroupTools(config)){
+        storeConfig.aggregations = aggregations;
+      }
+
       if(rowGroups.length){
         Object.assign(storeConfig, {
           rowGroups,
@@ -558,7 +575,7 @@
     }
     checkSize(){
       const me = this;
-      const rect = me.containerEl.getBoundingClientRect();
+      const rect = (me.sideBarHostEl || me.containerEl).getBoundingClientRect();
       let changed = false;
 
       if(!me.initialWidth || me.width !== rect.width){
@@ -567,7 +584,8 @@
         changed = true;
       }
 
-      if(me.initialHeight || me.height !== rect.height){
+      const checkHeight = me.sideBarHostEl ? !me.initialHeight : me.initialHeight;
+      if(checkHeight || me.height !== rect.height){
         me.height = rect.height;
         me.initialHeight = me.height;
 
@@ -610,12 +628,26 @@
       }
     }
     destroy(){
-      clearTimeout(this.$pinAnimationTimer);
-      this.clearColumnPinDropPreview();
-      this.destroyHeaderCellMenuList();
-      this.scroller.resizeObserver?.disconnect();
-      this.touchScroller.destroy();
-      this.gridEl.remove();
+      const me = this;
+
+      clearTimeout(me.$pinAnimationTimer);
+      me.clearColumnPinDropPreview();
+      me.destroyHeaderCellMenuList();
+      me.scroller.resizeObserver?.disconnect();
+      me.touchScroller.destroy();
+
+      if(me.keyNavigationHandler){
+        document.body.removeEventListener('keydown', me.keyNavigationHandler);
+      }
+
+      if(Fancy.gridsMap.get(me.id) === me) Fancy.gridsMap.delete(me.id);
+      me.destroyToolPanels?.();
+      me.destroyBars?.();
+      if(me.sideBarEl){
+        me.sideBarEl.remove();
+      } else {
+        me.gridEl.remove();
+      }
     }
     onBodyCellClick(e){
       const cell = e.currentTarget;
