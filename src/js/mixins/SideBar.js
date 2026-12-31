@@ -67,7 +67,6 @@
   const icons = {
     columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
     sorters: 'M8 3v18M4 7l4-4 4 4M16 21V3M12 17l4 4 4-4',
-    close: 'M6 6l12 12M18 6L6 18',
     up: 'M6 14l6-6 6 6',
     down: 'M6 10l6 6 6-6',
     plus: 'M12 5v14M5 12h14'
@@ -80,17 +79,18 @@
     return el;
   };
   const createIcon = name => {
-    if(['filters', 'chevron', 'groups', 'drag', 'remove'].includes(name)){
+    if(['filters', 'chevron', 'groups', 'drag', 'remove', 'close'].includes(name)){
       const template = document.createElement('template');
       template.innerHTML = Fancy.svg[{
         filters: 'filter',
         chevron: 'chevronRight',
         groups: 'group',
         drag: 'groupCellDrag',
-        remove: 'remove'
+        remove: 'remove',
+        close: 'close'
       } [name]];
       const svgEl = template.content.firstElementChild;
-      svgEl.classList.add(SIDE_NATIVE_FILTER_ICON);
+      if(name !== 'close') svgEl.classList.add(SIDE_NATIVE_FILTER_ICON);
       svgEl.setAttribute('aria-hidden', 'true');
       return svgEl;
     }
@@ -132,7 +132,7 @@
 
       me.bar = bar;
       me.id = me.grid.id + '-tools-' + (bar ? 'bar-' + bar.id : 'side-' + (config.position || 'right'));
-      me.sideBarTabs = (config.panels || tabs).filter((tab, i, all) => tabs.includes(tab) && (tab !== 'groups' || me.grid.rowGroupBar) && all.indexOf(tab) === i);
+      me.sideBarTabs = (config.panels || tabs).filter((tab, i, all) => tabs.includes(tab) && all.indexOf(tab) === i);
       if(!me.sideBarTabs.length) return;
       me.sideBarActive = me.sideBarTabs.includes(config.defaultPanel) ? config.defaultPanel : null;
       me.sideBarWidth = Math.max(190, Math.min(480, Number(config.width) || 260));
@@ -150,7 +150,7 @@
       me.sideBarEl.classList.toggle(SIDE_LEFT, me.sideBarPosition === 'left');
       me.sideBarEl.classList.toggle(SIDE_TOP, me.sideBarPosition === 'top');
       me.sideBarDockEl = newElement('aside', SIDE_DOCK);
-      me.sideBarDockEl.setAttribute('aria-label', 'Grid tools');
+      me.sideBarDockEl.setAttribute('aria-label', me.grid.lang.gridTools);
       me.sideBarDockEl.addEventListener('keydown', e => {
         e.stopPropagation();
         if(e.key === 'Escape') me.closeSideBar();
@@ -159,11 +159,11 @@
       me.sideBarPanelEl = newElement('section', SIDE_PANEL);
       me.sideBarPanelEl.id = me.id + '-side-panel';
       me.sideBarRailEl = newElement('nav', SIDE_RAIL);
-      me.sideBarRailEl.setAttribute('aria-label', 'Tool panels');
+      me.sideBarRailEl.setAttribute('aria-label', me.grid.lang.toolPanels);
       me.sideBarButtons = new Map();
       me.sideBarBadges = new Map();
       for(const tab of me.sideBarTabs){
-        const label = tab[0].toUpperCase() + tab.slice(1);
+        const label = me.grid.lang[tab];
         const el = createButton(label, () => me.toggleSideBar(tab), tab);
         el.classList.add(SIDE_TAB);
         el.append(createElement('span', SIDE_TAB_LABEL, label));
@@ -185,7 +185,7 @@
       }
       me.sideBarHandleEl = div(SIDE_RESIZE);
       me.sideBarHandleEl.setAttribute('role', 'separator');
-      me.sideBarHandleEl.setAttribute('aria-label', 'Resize tool panel');
+      me.sideBarHandleEl.setAttribute('aria-label', me.grid.lang.resizeToolPanel);
       me.sideBarHandleEl.setAttribute('aria-orientation', 'vertical');
       me.sideBarHandleEl.tabIndex = 0;
       me.sideBarHandleEl.addEventListener('keydown', e => {
@@ -311,9 +311,13 @@
         badge.textContent = String(count);
         badge.hidden = !count;
         me.sideBarButtons.get(tab).classList.toggle(SIDE_TAB_HAS_SETTINGS, !!count);
-        const label = tab[0].toUpperCase() + tab.slice(1);
-        const meaning = tab === 'columns' ? ' hidden' : tab === 'groups' ? ' levels' : ' active';
-        me.sideBarButtons.get(tab).setAttribute('aria-label', label + (count ? ', ' + count + meaning : ''));
+        const button = me.sideBarButtons.get(tab);
+        const label = button.querySelector(`.${SIDE_TAB_LABEL}`).textContent;
+        const key = tab === 'columns' ? 'hiddenColumnsCount' : tab === 'groups' ? 'groupLevelsCount' : 'activeToolsCount';
+        button.setAttribute('aria-label', count ? me.grid.getLangText(key, {
+          panel: label,
+          count
+        }) : label);
       });
     },
     destroySideBarTop(){
@@ -372,15 +376,15 @@
       if(!me.sideBarActive) return;
       const panelEl = me.sideBarPanelEl;
       const tab = me.sideBarActive;
-      panelEl.setAttribute('aria-label', tab[0].toUpperCase() + tab.slice(1));
+      panelEl.setAttribute('aria-label', me.grid.lang[tab]);
       const active = document.activeElement;
       const keepSearchFocus = active?.classList.contains(SIDE_SEARCH) && panelEl.contains(active);
       const oldScroll = panelEl.querySelector(`.${SIDE_CONTENT}`)?.scrollTop || 0;
       const headingEl = newElement('header', SIDE_HEADING);
-      headingEl.append(createElement('strong', '', tab[0].toUpperCase() + tab.slice(1)), createButton('Close panel', () => me.closeSideBar(), 'close'));
+      headingEl.append(createElement('strong', '', me.grid.lang[tab]), createButton(me.grid.lang.closePanel, () => me.closeSideBar(), 'close'));
       const contentEl = div(SIDE_CONTENT);
       const hasSearch = tab === 'columns';
-      const searchFieldEl = hasSearch ? createSearchField(me.sideBarQueries[tab] || '', 'Find a column', value => {
+      const searchFieldEl = hasSearch ? createSearchField(me.sideBarQueries[tab] || '', me.grid.lang.findColumn, value => {
         me.sideBarQueries[tab] = value;
         me.renderSideBarContent(contentEl, tab);
       }) : null;
@@ -411,14 +415,17 @@
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      summaryEl.append(createElement('span', '', all.filter(column => !column.hidden).length + ' of ' + all.length + ' visible'));
-      const showButtonEl = createButton(me.sideBarQueries.columns ? 'Show matches' : 'Show all', () => {
+      summaryEl.append(createElement('span', '', me.grid.getLangText('visibleColumns', {
+        visible: all.filter(column => !column.hidden).length,
+        total: all.length
+      })));
+      const showButtonEl = createButton(me.sideBarQueries.columns ? me.grid.lang.showMatches : me.grid.lang.showAll, () => {
         columns.filter(column => column.hidden && !me.grid.store.rowGroups.includes(column.index)).forEach(column => me.grid.showColumn(column, true));
         me.renderSideBarPanel();
       });
       summaryEl.append(showButtonEl);
       contentEl.append(summaryEl);
-      if(!columns.length) contentEl.append(createElement('p', SIDE_EMPTY, 'No matching columns'));
+      if(!columns.length) contentEl.append(createElement('p', SIDE_EMPTY, me.grid.lang.noMatchingColumns));
       let previousPath;
       for(const column of columns){
         const path = (column.$headerPath || []).map(group => group.title).join(' / ');
@@ -438,7 +445,7 @@
         });
         labelEl.append(inputEl, createElement('span', '', getColumnTitle(column)));
         rowEl.append(labelEl);
-        if(grouped) rowEl.append(createElement('span', SIDE_MUTED, 'Grouped'));
+        if(grouped) rowEl.append(createElement('span', SIDE_MUTED, me.grid.lang.grouped));
         else if(!me.grid.nestedColumnHeaders && !column.hidden && column.draggable !== false){
           rowEl.draggable = true;
           rowEl.classList.add(SIDE_DRAGGABLE);
@@ -473,7 +480,7 @@
               [1, 'down']
             ]){
             const target = visible[index + delta];
-            const move = createButton(delta < 0 ? 'Move up' : 'Move down', () => {
+            const move = createButton(delta < 0 ? me.grid.lang.moveUp : me.grid.lang.moveDown, () => {
               me.grid.moveColumn(me.grid.columns.indexOf(column), me.grid.columns.indexOf(target));
               me.renderSideBarPanel();
             }, glyph);
@@ -485,6 +492,8 @@
       }
     },
     createSideBarColumnPicker(label, getCandidates, onChoose){
+      const me = this;
+
       const pickerEl = div(SIDE_GROUP_PICKER);
       const optionsEl = div(SIDE_GROUP_OPTIONS);
       const choicesEl = div(SIDE_GROUP_CHOICES);
@@ -492,7 +501,7 @@
       addButtonEl.classList.add(SIDE_GROUP_ADD);
       addButtonEl.append(createElement('span', '', label), createIcon('chevron'));
       addButtonEl.setAttribute('aria-expanded', 'false');
-      const searchFieldEl = createSearchField('', 'Find a column', () => updateChoices());
+      const searchFieldEl = createSearchField('', me.grid.lang.findColumn, () => updateChoices());
       optionsEl.append(searchFieldEl, choicesEl);
       optionsEl.hidden = true;
       pickerEl.append(addButtonEl, optionsEl);
@@ -509,7 +518,7 @@
           choice.classList.add(SIDE_GROUP_CHOICE);
           choicesEl.append(choice);
         });
-        if(!columns.length) choicesEl.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+        if(!columns.length) choicesEl.append(createElement('div', SIDE_GROUP_HINT, me.grid.lang.noMatchingColumns));
       };
       const toggle = (open) => {
         const show = (open ?? optionsEl.hidden) && !addButtonEl.disabled;
@@ -548,14 +557,14 @@
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      const resetButtonEl = createButton('Clear all', () => me.changeSideBarSorters([]));
-      summaryEl.append(createElement('span', '', 'Sort by'), resetButtonEl);
+      const resetButtonEl = createButton(me.grid.lang.clearAll, () => me.changeSideBarSorters([]));
+      summaryEl.append(createElement('span', '', me.grid.lang.sortBy), resetButtonEl);
       const listEl = div([SIDE_GROUP_LIST, SIDE_SORTER_LIST]);
       const getCandidates = () => {
         const ids = new Set(me.grid.getSorters().map(s => s.column.id));
         return me.getSideBarColumns().filter(column => column.sortable && !ids.has(column.id));
       };
-      const picker = me.createSideBarColumnPicker('Add sort', getCandidates, column =>
+      const picker = me.createSideBarColumnPicker(me.grid.lang.addSort, getCandidates, column =>
         me.changeSideBarSorters([...me.grid.getSorters(), {
           column,
           dir: 'ASC'
@@ -593,7 +602,7 @@
       const gripEl = span(SIDE_GROUP_GRIP);
       gripEl.append(createIcon('drag'));
       const nameEl = span(SIDE_GROUP_NAME);
-      const directionButtonEl = createButton('Ascending', () => {
+      const directionButtonEl = createButton(me.grid.lang.ascending, () => {
         const next = me.grid.getSorters();
         const sorter = next.find(s => s.column.id === id);
         if(sorter){
@@ -605,9 +614,9 @@
         const index = me.grid.getSorters().findIndex(s => s.column.id === id);
         me.moveSideBarSorter(id, index + delta);
       };
-      const upButtonEl = createButton('Move sort up', () => move(-1), 'up');
-      const downButtonEl = createButton('Move sort down', () => move(1), 'down');
-      const removeButtonEl = createButton('Remove sort', () => me.changeSideBarSorters(me.grid.getSorters().filter(s => s.column.id !== id)), 'remove');
+      const upButtonEl = createButton(me.grid.lang.moveSortUp, () => move(-1), 'up');
+      const downButtonEl = createButton(me.grid.lang.moveSortDown, () => move(1), 'down');
+      const removeButtonEl = createButton(me.grid.lang.removeSort, () => me.changeSideBarSorters(me.grid.getSorters().filter(s => s.column.id !== id)), 'remove');
       rowEl.append(gripEl, nameEl, directionButtonEl, upButtonEl, downButtonEl, removeButtonEl);
       rowEl.draggable = true;
       rowEl.addEventListener('dragstart', event => {
@@ -671,11 +680,17 @@
           view.items.set(id, item);
         }
         item.name.textContent = getColumnTitle(sorter.column);
-        item.direction.textContent = sorter.dir === 'ASC' ? 'Ascending' : 'Descending';
-        item.direction.setAttribute('aria-label', 'Sort ' + getColumnTitle(sorter.column) + ' ' + item.direction.textContent.toLowerCase());
+        item.direction.textContent = sorter.dir === 'ASC' ? me.grid.lang.ascending : me.grid.lang.descending;
+        item.direction.title = item.direction.textContent;
+        item.direction.setAttribute('aria-label', me.grid.getLangText('sortColumn', {
+          column: getColumnTitle(sorter.column),
+          direction: item.direction.textContent
+        }));
         item.up.disabled = i === 0;
         item.down.disabled = i === order.length - 1;
-        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(sorter.column));
+        const removeText = me.grid.getLangText('remove', { column: getColumnTitle(sorter.column) });
+        item.remove.setAttribute('aria-label', removeText);
+        item.remove.title = removeText;
         if(view.list.children[i] !== item.row) view.list.insertBefore(item.row, view.list.children[i] || null);
       });
       view.order = order;
@@ -714,20 +729,20 @@
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      const label = createElement('span', '', 'Group by');
-      const resetButtonEl = createButton('Clear all', () => me.changeSideBarGroups([]));
+      const label = createElement('span', '', me.grid.lang.groupBy);
+      const resetButtonEl = createButton(me.grid.lang.clearAll, () => me.changeSideBarGroups([]));
       summaryEl.append(label, resetButtonEl);
       const listEl = div(SIDE_GROUP_LIST);
-      const emptyEl = createElement('div', SIDE_GROUP_HINT, 'Choose a column to group rows.');
+      const emptyEl = createElement('div', SIDE_GROUP_HINT, me.grid.lang.chooseGroupColumn);
       const pickerEl = div(SIDE_GROUP_PICKER);
-      const addButtonEl = createButton('Add group', () => me.toggleSideBarGroupPicker(), 'plus');
+      const addButtonEl = createButton(me.grid.lang.addGroup, () => me.toggleSideBarGroupPicker(), 'plus');
       addButtonEl.classList.add(SIDE_GROUP_ADD);
-      const addText = createElement('span', '', 'Add group');
+      const addText = createElement('span', '', me.grid.lang.addGroup);
       addButtonEl.append(addText, createIcon('chevron'));
       addButtonEl.setAttribute('aria-expanded', 'false');
       // Keep the search and choice list separate from selected, ordered levels.
       const optionsEl = div(SIDE_GROUP_OPTIONS);
-      const searchFieldEl = createSearchField('', 'Find a column', () => me.syncSideBarGroupOptions());
+      const searchFieldEl = createSearchField('', me.grid.lang.findColumn, () => me.syncSideBarGroupOptions());
       const choicesEl = div(SIDE_GROUP_CHOICES);
       optionsEl.append(searchFieldEl, choicesEl);
       optionsEl.hidden = true;
@@ -735,10 +750,10 @@
       const statusEl = div(SIDE_GROUP_STATUS);
       statusEl.setAttribute('role', 'status');
       const actionsEl = div(SIDE_GROUP_ACTIONS);
-      const expandButtonEl = createButton('Expand all', () => me.grid.expandAll(), 'down');
-      expandButtonEl.append(createElement('span', '', 'Expand all'));
-      const collapseButtonEl = createButton('Collapse all', () => me.grid.collapseAll(), 'up');
-      collapseButtonEl.append(createElement('span', '', 'Collapse all'));
+      const expandButtonEl = createButton(me.grid.lang.expandAll, () => me.grid.expandAll(), 'down');
+      expandButtonEl.append(createElement('span', '', me.grid.lang.expandAll));
+      const collapseButtonEl = createButton(me.grid.lang.collapseAll, () => me.grid.collapseAll(), 'up');
+      collapseButtonEl.append(createElement('span', '', me.grid.lang.collapseAll));
       actionsEl.append(expandButtonEl, collapseButtonEl);
       contentEl.append(summaryEl, emptyEl, listEl, pickerEl, statusEl, actionsEl);
       me.sideBarGroupView = {
@@ -798,7 +813,7 @@
         choice.classList.add(SIDE_GROUP_CHOICE);
         view.choices.append(choice);
       }
-      if(!columns.length) view.choices.append(createElement('div', SIDE_GROUP_HINT, 'No matching columns'));
+      if(!columns.length) view.choices.append(createElement('div', SIDE_GROUP_HINT, me.grid.lang.noMatchingColumns));
     },
     changeSideBarGroups(next){
       const me = this;
@@ -809,7 +824,7 @@
         me.syncSideBarGroups();
         return true;
       }
-      if(view) view.status.textContent = 'Grouping cannot be changed while the grid is busy or if no data columns remain visible.';
+      if(view) view.status.textContent = me.grid.lang.groupingUnavailable;
       return false;
     },
     createSideBarGroupItem(index){
@@ -827,9 +842,9 @@
         [next[from], next[to]] = [next[to], next[from]];
         me.changeSideBarGroups(next);
       };
-      const upButtonEl = createButton('Move group up', () => move(-1), 'up');
-      const downButtonEl = createButton('Move group down', () => move(1), 'down');
-      const removeButtonEl = createButton('Remove group', () => me.changeSideBarGroups(me.grid.getRowGroups().filter(value => value !== index)), 'remove');
+      const upButtonEl = createButton(me.grid.lang.moveGroupUp, () => move(-1), 'up');
+      const downButtonEl = createButton(me.grid.lang.moveGroupDown, () => move(1), 'down');
+      const removeButtonEl = createButton(me.grid.lang.removeGroup, () => me.changeSideBarGroups(me.grid.getRowGroups().filter(value => value !== index)), 'remove');
       rowEl.append(gripEl, nameEl, upButtonEl, downButtonEl, removeButtonEl);
       rowEl.draggable = true;
       rowEl.addEventListener('dragstart', event => {
@@ -904,8 +919,9 @@
           view.items.set(index, item);
         }
         item.name.textContent = getColumnTitle(column);
-        item.remove.setAttribute('aria-label', 'Remove ' + getColumnTitle(column));
-        item.remove.title = 'Remove ' + getColumnTitle(column);
+        const removeText = me.grid.getLangText('remove', { column: getColumnTitle(column) });
+        item.remove.setAttribute('aria-label', removeText);
+        item.remove.title = removeText;
         item.up.disabled = position === 0;
         item.down.disabled = position === grouped.length - 1;
         if(view.list.children[position] !== item.row) view.list.insertBefore(item.row, view.list.children[position] || null);
@@ -915,7 +931,9 @@
       view.list.hidden = !grouped.length;
       view.reset.hidden = !grouped.length;
       view.actions.hidden = !grouped.length;
-      view.addText.textContent = grouped.length ? 'Add another group' : 'Add group';
+      view.addText.textContent = grouped.length ? me.grid.lang.addAnotherGroup : me.grid.lang.addGroup;
+      view.add.title = view.addText.textContent;
+      view.add.setAttribute('aria-label', view.addText.textContent);
       const noCandidates = !me.getSideBarGroupCandidates().length;
       view.add.disabled = noCandidates;
       if(noCandidates){
@@ -985,15 +1003,15 @@
       const me = this;
 
       const summaryEl = div(SIDE_SUMMARY);
-      me.sideBarFilterCountEl = createElement('span', '', 'Filter by');
-      me.sideBarFilterResetEl = createButton('Clear all', () => {
+      me.sideBarFilterCountEl = createElement('span', '', me.grid.lang.filterBy);
+      me.sideBarFilterResetEl = createButton(me.grid.lang.clearAll, () => {
         me.sideBarFilterDrafts.clear();
         me.grid.clearFilter();
         me.syncSideBarFilters();
       });
       summaryEl.append(me.sideBarFilterCountEl, me.sideBarFilterResetEl);
       const listEl = div([SIDE_GROUP_LIST, SIDE_FILTER_LIST]);
-      const picker = me.createSideBarColumnPicker('Add filter', () => me.getSideBarFilterColumns(), column => {
+      const picker = me.createSideBarColumnPicker(me.grid.lang.addFilter, () => me.getSideBarFilterColumns(), column => {
         const id = me.grid.createFilterConditionId();
         me.sideBarFilterDrafts.set(id, column.id);
         me.syncSideBarFilters();
@@ -1016,7 +1034,7 @@
       const nameEl = createElement('span', SIDE_GROUP_NAME, getColumnTitle(column));
       const indicatorEl = span(SIDE_FILTER_INDICATOR);
       indicatorEl.append(createIcon('filters'));
-      const removeButtonEl = createButton('Remove ' + getColumnTitle(column), () => {
+      const removeButtonEl = createButton(me.grid.getLangText('remove', { column: getColumnTitle(column) }), () => {
         me.sideBarFilterDrafts.delete(id);
         me.grid.removeFilterCondition(id);
         me.syncSideBarFilters();
@@ -1092,8 +1110,8 @@
         onChange: (value, sign) => me.applySideBarNativeFilter(entry, value, sign),
         onChangeValues: (value, sign) => me.applySideBarNativeFilter(entry, value, sign)
       });
-      entry.field.input.setAttribute('aria-label', 'Filter value for ' + getColumnTitle(column));
-      entry.field.input.placeholder = 'Filter...';
+      entry.field.input.setAttribute('aria-label', me.grid.getLangText('filterValueFor', { column: getColumnTitle(column) }));
+      entry.field.input.placeholder = me.grid.lang.filterPlaceholder;
       entry.field.setFilterState(current);
       entry.signature = me.getSideBarFilterSignature(current);
     },
@@ -1107,7 +1125,7 @@
         try {
           new RegExp(String(value));
         } catch (error){
-          entry.field.input.setCustomValidity('Invalid regular expression');
+          entry.field.input.setCustomValidity(me.grid.lang.invalidRegularExpression);
           return;
         }
       }
@@ -1166,7 +1184,7 @@
           entry.signature = signature;
         }
       }
-      me.sideBarFilterCountEl.textContent = 'Filter by';
+      me.sideBarFilterCountEl.textContent = me.grid.lang.filterBy;
       me.sideBarFilterResetEl.disabled = !active.size && !me.sideBarFilterDrafts.size;
       me.sideBarFilterPicker.sync();
       me.positionSideBarPopover();

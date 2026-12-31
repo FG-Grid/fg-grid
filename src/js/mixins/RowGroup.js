@@ -236,7 +236,7 @@
     setRowGroups(indices){
       const me = this;
 
-      if(!me.rowGroupBarEl || !Array.isArray(indices) || me.grouping || me.columnDragging) return false;
+      if(!Array.isArray(indices) || me.grouping || me.columnDragging) return false;
       const next = [...new Set(indices)];
       const candidates = next.map(index => me.getColumn(index));
       if(candidates.some(column => !column || column.index === undefined || column.$isRowGroupColumn || column.type === 'order' || column.rowGroupable === false || column.getter)) return false;
@@ -258,7 +258,7 @@
         me.beforeGrouping();
         candidates.forEach((column, index) => column.rowGroupOrder = index);
         me.syncRowGroupBarOrder(candidates);
-        me.reConfigRowGroups();
+        me.reConfigRowGroups(next);
         return true;
       }
 
@@ -338,11 +338,13 @@
       me.renderVisibleHeaderCells();
       if(me.filterBar) me.renderVisibleFilterBarCells();
       me.updatePinnedHeaderControls();
-      me.reConfigRowGroups();
+      me.reConfigRowGroups(next);
       return true;
     },
     syncRowGroupBarOrder(columns){
       const me = this;
+
+      if(!me.rowGroupBarEl) return;
 
       const oldItems = new Map((me.rowGroupBarItemColumns || []).map((column, i) => [column.index, me.rowGroupBarItems[i]]));
       const first = new Map();
@@ -392,23 +394,25 @@
         });
       }
     },
-    reConfigRowGroups(){
+    reConfigRowGroups(rowGroups){
       const me = this;
 
       const store = me.store;
       const scroller = me.scroller;
-      let rowGroups = [];
 
       me.grouping = true;
 
       me.terminateVisibleRows();
 
-      if(me.rowGroupBarItemColumns?.length !== undefined){
-        me.rowGroupBarItemColumns.forEach(column => {
-          rowGroups.push(column.index);
-        });
-      } else {
-        rowGroups = store.rowGroups;
+      if(rowGroups === undefined){
+        rowGroups = [];
+        if(me.rowGroupBarItemColumns?.length !== undefined){
+          me.rowGroupBarItemColumns.forEach(column => {
+            rowGroups.push(column.index);
+          });
+        } else {
+          rowGroups = store.rowGroups;
+        }
       }
 
       store.reConfigRowGroups(rowGroups);

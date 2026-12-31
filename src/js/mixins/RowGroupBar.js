@@ -146,6 +146,9 @@
       me.onColumnDragMouseMoveFn = me.onColumnDragMouseMove.bind(this);
       document.body.addEventListener('mousemove', me.onColumnDragMouseMoveFn);
       document.addEventListener('mouseup', () => {
+        clearTimeout(me.$columnDragTimer);
+        delete me.$columnDragTimer;
+
         const columnDragging = me.columnDragging;
         const {
           dragItemFromRowGroupBar,

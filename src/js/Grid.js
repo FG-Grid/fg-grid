@@ -25,6 +25,62 @@
     reset: 'Reset',
     selectAll: 'Select All',
     loading: 'Loading...',
+    columns: 'Columns',
+    filters: 'Filters',
+    groups: 'Groups',
+    sorters: 'Sorters',
+    gridTools: 'Grid tools',
+    toolPanels: 'Tool panels',
+    resizeToolPanel: 'Resize tool panel',
+    closePanel: 'Close panel',
+    findColumn: 'Find a column',
+    noMatchingColumns: 'No matching columns',
+    visibleColumns: '{visible} of {total} visible',
+    showAll: 'Show all',
+    showMatches: 'Show matches',
+    grouped: 'Grouped',
+    groupBy: 'Group by',
+    addGroup: 'Add group',
+    addAnotherGroup: 'Add another group',
+    chooseGroupColumn: 'Choose a column to group rows.',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
+    groupingUnavailable: 'Grouping cannot be changed while the grid is busy or if no data columns remain visible.',
+    filterBy: 'Filter by',
+    addFilter: 'Add filter',
+    filterPlaceholder: 'Filter...',
+    filterValueFor: 'Filter value for {column}',
+    invalidRegularExpression: 'Invalid regular expression',
+    filterConditions: '{count} filters',
+    editFilterConditions: 'Edit {count} filters in Filters panel',
+    sortBy: 'Sort by',
+    addSort: 'Add sort',
+    ascending: 'Ascending',
+    descending: 'Descending',
+    sortColumn: 'Sort {column} {direction}',
+    clearAll: 'Clear all',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    moveSortUp: 'Move sort up',
+    moveSortDown: 'Move sort down',
+    removeSort: 'Remove sort',
+    moveGroupUp: 'Move group up',
+    moveGroupDown: 'Move group down',
+    removeGroup: 'Remove group',
+    remove: 'Remove {column}',
+    hiddenColumnsCount: '{panel}, {count} hidden',
+    groupLevelsCount: '{panel}, {count} levels',
+    activeToolsCount: '{panel}, {count} active',
+    find: 'Find...',
+    findInVisibleRows: 'Find in visible rows',
+    next: 'Next',
+    findNext: 'Find next matching row',
+    noMatches: 'No matches',
+    rowNumber: 'Row {number}',
+    rowCount: '{count} rows',
+    selectionCount: '{count} selected',
+    button: 'Button',
+    toggle: 'Toggle',
     sign: {
       clear: 'Clear',
       list: 'List',
@@ -130,7 +186,7 @@
       me.renderedRowsIdMap = new Map();
       me.columnsIdIndexMap = new Map();
 
-      if(Fancy.hasGroupTools(config) && config.rowGroupBar === undefined){
+      if(Fancy.hasRowGroupBarItem(config) && config.rowGroupBar === undefined){
         config.rowGroupBar = true;
       }
 
@@ -221,6 +277,7 @@
     updateWidth(){
       const me = this;
       const width = me.getTotalColumnsWidth();
+      if(me.sideBarHostEl) me.updateBarsLayout();
       // Scroller owns the actual scrollable widths (including the center gutter).
       // Do not temporarily shrink them: at max scroll that clamps scrollLeft.
       me.headerInnerContainerEl.style.width = width + 'px';
@@ -333,14 +390,14 @@
 
       if(config.lang){
         for(let p in config.lang){
-          if(typeof config.lang[p] !== 'object'){
+          if(typeof config.lang[p] === 'string'){
             $lang[p] = config.lang[p];
           }
         }
 
         if(config.lang.sign){
           for(let p in config.lang.sign){
-            $lang.sign[p] = config.lang.sign[p];
+            if(typeof config.lang.sign[p] === 'string') $lang.sign[p] = config.lang.sign[p];
           }
         }
 
@@ -529,6 +586,10 @@
 
       return config;
     }
+    getLangText(key, params){
+      const text = this.lang[key];
+      return params ? text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match) : text;
+    }
     initStore(config) {
       this.store = new Fancy.Store(config);
     }
@@ -631,6 +692,8 @@
       const me = this;
 
       clearTimeout(me.$pinAnimationTimer);
+      clearTimeout(me.$columnDragTimer);
+      clearTimeout(me.$columnMoveTimer);
       me.clearColumnPinDropPreview();
       me.destroyHeaderCellMenuList();
       me.scroller.resizeObserver?.disconnect();

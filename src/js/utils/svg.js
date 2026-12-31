@@ -1,4 +1,10 @@
 Fancy.svg = {
+  close: [
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">',
+    '<path d="M18 6 6 18" stroke-width="2"></path>',
+    '<path d="m6 6 12 12" stroke-width="2"></path>',
+    '</svg>'
+  ].join(''),
   chevronRight: [
     '<svg viewBox="0 0 16 16" style="shape-rendering: geometricprecision;">',
     '<path fill-rule="evenodd" fill="currentColor" d="M5.054 4.524a1.04 1.04 0 0 1 1.47-1.47l4.211 4.211a1.04 1.04 0 0 1 0 1.47l-4.21 4.21a1.04 1.04 0 0 1-1.47-1.47L8.53 8 5.054 4.524z"></path>',

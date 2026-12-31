@@ -1537,7 +1537,7 @@
 
 .fg-side-dock {
   --fg-side-line: var(--grid-header-bottom-color);
-  --fg-side-line-width: var(--grid-header-bottom-width);
+  --fg-side-line-width: min(1px, var(--grid-header-bottom-width));
   --fg-side-duration: 240ms;
   display: flex;
   flex: 0 0 auto;
@@ -1574,7 +1574,7 @@
 }
 
 .fg-side-resize {
-  width: 5px;
+  width: 4px;
   flex: 0 0 auto;
   position: relative;
   overflow: hidden;
@@ -1742,6 +1742,7 @@
 .fg-side-summary {
   min-height: 32px;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   justify-content: space-between;
   align-items: center;
@@ -1832,12 +1833,9 @@
   pointer-events: none;
 }
 
-.fg-side-resize::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 2px;
-  width: var(--fg-side-line-width);
-  background: var(--fg-side-line);
+/* The grid already draws the shared boundary; avoid a second line. */
+.fg-side-dock.fg-side-closed .fg-side-rail {
+  border-inline: 0;
 }
 
 .fg-side-dock.fg-side-resizing .fg-side-panel,
@@ -2304,6 +2302,8 @@
 /* Universal Bars and independent tool panel hosts. All geometries are measured
    from the central grid host by the existing FG scroller. */
 .fg-bars-shell {
+  --fg-grid-min-width: 70px;
+  --fg-docks-min-width: 0px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -2335,7 +2335,7 @@
 
 .fg-bars-middle>.fg-side-grid-host {
   flex: 1 1 0;
-  min-width: 70px;
+  min-width: min(var(--fg-grid-min-width), max(70px, calc(100% - var(--fg-docks-min-width))));
   min-height: 0;
 }
 
@@ -2354,7 +2354,13 @@
 .fg-bars-left,
 .fg-bars-right {
   flex-direction: row;
+  flex: 0 1 auto;
   max-width: calc(100% - 70px);
+}
+
+.fg-bars-left:has(.fg-dock-side),
+.fg-bars-right:has(.fg-dock-side) {
+  min-width: 35px;
 }
 
 .fg-dual-docks .fg-bars-left,
@@ -2564,7 +2570,7 @@
 }
 
 .fg-side-sorter-item .fg-side-button:nth-child(3) {
-  max-width: 83px;
+  max-width: min(128px, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

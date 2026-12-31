@@ -34,7 +34,6 @@
     plus: 'M12 5v14M5 12h14',
     refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
     download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-    close: 'M6 6l12 12M18 6 6 18',
     search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6'
   };
   const createBarIcon = name => {
@@ -111,6 +110,7 @@
     });
     return result;
   };
+  Fancy.hasRowGroupBarItem = config => Fancy.normalizeBars(config).some(bar => bar.items.some(item => getBarItemType(item) === 'rowGroupBar'));
   Fancy.hasGroupTools = config => Fancy.normalizeSideBars(config.sideBar).some(s => (s.panels || availableTools).includes('groups')) ||
     Fancy.normalizeBars(config).some(bar => bar.items.some(item => ['groups', 'rowGroupBar'].includes(getBarItemType(item))));
 
@@ -217,7 +217,7 @@
       me.toolHost = null;
       me.el.replaceChildren();
       me.items = new Map();
-      const toolTypes = [...new Set(me.definitions.map(getBarItemType).filter(type => availableTools.includes(type) && (type !== 'groups' || grid.rowGroupBar)))];
+      const toolTypes = [...new Set(me.definitions.map(getBarItemType).filter(type => availableTools.includes(type)))];
       if(toolTypes.length) me.toolHost = new Fancy.ToolPanelHost(grid, {
         position: 'top',
         panels: toolTypes,
@@ -241,6 +241,7 @@
             if(config.text){
               item.textEl = controlEl.querySelector(`.${SIDE_TAB_LABEL}`);
               item.textEl.textContent = config.text;
+              controlEl.title = config.text;
             }
           }
         } else if(type === 'separator' || type === 'spacer'){
@@ -254,11 +255,11 @@
         } else if(type === 'search'){
           const inputEl = input(BAR_INPUT);
           inputEl.type = 'search';
-          inputEl.placeholder = config.placeholder || 'Find...';
-          inputEl.setAttribute('aria-label', config.placeholder || 'Find in visible rows');
-          const findButtonEl = createButton('Next');
+          inputEl.placeholder = config.placeholder || grid.lang.find;
+          inputEl.setAttribute('aria-label', config.placeholder || grid.lang.findInVisibleRows);
+          const findButtonEl = createButton(grid.lang.next);
           item.findButton = findButtonEl;
-          findButtonEl.title = 'Find next matching row';
+          findButtonEl.title = grid.lang.findNext;
           const statusEl = span(BAR_SEARCH_STATUS);
           statusEl.setAttribute('role', 'status');
           item.control = inputEl;
@@ -310,7 +311,7 @@
         } else {
           const controlEl = createButton('');
           if(config.icon) controlEl.append(createBarIcon(config.icon));
-          const labelEl = createElement('span', '', config.text || (config.icon ? '' : type === 'button' ? 'Button' : type));
+          const labelEl = createElement('span', '', config.text || (config.icon ? '' : type === 'button' ? grid.lang.button : type === 'toggle' ? grid.lang.toggle : type));
           if(config.text || !config.icon) controlEl.append(labelEl);
           item.textEl = labelEl;
           if(config.tooltip || config.text){
@@ -381,10 +382,10 @@
         grid.removeNotNeededRows();
         item.lastQuery = query;
         item.lastIndex = index;
-        statusEl.textContent = 'Row ' + (index + 1);
+        statusEl.textContent = grid.getLangText('rowNumber', { number: index + 1 });
         return;
       }
-      statusEl.textContent = 'No matches';
+      statusEl.textContent = grid.lang.noMatches;
     }
     refresh(){
       const me = this;
@@ -395,10 +396,12 @@
       const displayed = store.getDisplayedDataTotal();
       me.items?.forEach(item => {
         if(item.type === 'rowCount'){
-          item.textEl.textContent = (displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()) + ' rows';
+          item.textEl.textContent = me.grid.getLangText('rowCount', {
+            count: displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()
+          });
         } else if(item.type === 'selectionCount'){
           const selected = store.rowGroups.length ? me.grid.getSelection().length : store.selectedItemsMap.size;
-          item.textEl.textContent = selected.toLocaleString() + ' selected';
+          item.textEl.textContent = me.grid.getLangText('selectionCount', { count: selected.toLocaleString() });
         }
       });
       me.toolHost?.updateSideBarBadges();
@@ -468,7 +471,22 @@
       middle.append(left, host, right);
       shell.append(top, middle);
       me.containerEl.append(shell);
+      if(sideBars.length){
+        shell.style.setProperty('--fg-docks-min-width', sideBars.length * 35 + 'px');
+        me.updateBarsLayout();
+      }
       for(const config of bars) me.barInstances.set(config.id, new Bar(me, config, me.barLayout[config.position]));
+    },
+    updateBarsLayout(){
+      const me = this;
+
+      if(!me.sideBarHostEl || !me.sideBar) return;
+      const pinnedWidth = me.columns.reduce((width, column) => {
+        return width + (!column.hidden && column.pinned ? column.width : 0);
+      }, 0);
+      // Leave space for the pinned regions, scrollbar and a usable center.
+      const minWidth = pinnedWidth ? Math.max(70, pinnedWidth + (me.scroller?.scrollBarWidth || 17) + 52) : 70;
+      me.sideBarEl.style.setProperty('--fg-grid-min-width', Math.ceil(minWidth) + 'px');
     },
     mountRowGroupBar(){
       const me = this;
