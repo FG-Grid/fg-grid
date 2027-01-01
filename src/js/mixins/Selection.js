@@ -29,7 +29,7 @@
       const itemId = row.getAttribute('row-id');
       const column = me.columns[columnIndex];
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
 
@@ -46,7 +46,7 @@
       const itemId = row.getAttribute('row-id');
       const column = me.columns[columnIndex];
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
       const rowCheckBoxes = row.querySelectorAll(`div.${CELL_SELECTION} input.${INPUT_CHECKBOX}`);
@@ -65,7 +65,7 @@
       const row = inputEl.closest(`.${ROW_GROUP}`);
       const itemId = row.getAttribute('row-id');
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
 
@@ -74,7 +74,7 @@
 
       me.updateHeaderCheckboxesSelection();
 
-      store.groupsChildren[group].forEach(child => {
+      if (!store.isColumnar) store.groupsChildren[group].forEach(child => {
         const childRow = me.bodyEl.querySelector(`[row-id="${child.id}"]`);
 
         if(!childRow) return;
@@ -108,7 +108,7 @@
         const checkBoxEl = row.querySelector(`.${ROW_GROUP_CELL_SELECTION} .${INPUT_CHECKBOX}`);
         const groupDetail = store.filters.length? store.groupDetailsForFiltering[group] : store.groupDetails[group];
 
-        if (!groupDetail) return;
+        if (!groupDetail || !checkBoxEl) return;
 
         const groupSelectedStatus = groupDetail.selectedStatus;
 
@@ -136,8 +136,8 @@
 
       me.bodyEl.querySelectorAll(`.${ROW}`).forEach(row => {
         const itemId = row.getAttribute('row-id');
-        const item = store.idItemMap[itemId];
-        if(!item) console.error(`FG-Grid: store.idItemMap does not contain ${itemId}`);
+        const item = store.getItemById(itemId);
+        if(!item) return;
 
         const selected = item.$selected;
         const checkBoxEl = row.querySelector(`.${CELL_SELECTION} .${INPUT_CHECKBOX}`);
@@ -235,7 +235,7 @@
 
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const prevRowIndex = store.getPrevVisibleRowIndex(secondActiveCellRowIndex);
 
       if(prevRowIndex === undefined) return;
@@ -256,7 +256,7 @@
 
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const nextRowIndex = store.getNextVisibleRowIndex(secondActiveCellRowIndex);
 
       if (nextRowIndex === undefined) return;
@@ -278,7 +278,7 @@
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
       const columnIndex = me.getPrevVisibleColumnIndex(me.secondActiveCellColumnIndex);
-      const rowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const rowIndex = store.getRowIndexById(me.secondActiveCellRowId);
 
       if (columnIndex === undefined) return;
 
@@ -297,7 +297,7 @@
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
       const columnIndex = me.getNextVisibleColumnIndex(me.secondActiveCellColumnIndex);
-      const rowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const rowIndex = store.getRowIndexById(me.secondActiveCellRowId);
 
       if (columnIndex === undefined) return;
 
@@ -530,7 +530,7 @@
 
       const store = me.store;
       const checkBoxEl = column.headerCheckboxSelectionEl;
-      const selectedAmount = store.selectedItemsMap.size;
+      const selectedAmount = store.getSelectedCount();
 
       if(selectedAmount){
         if(store.getDataTotal() === selectedAmount){
@@ -557,17 +557,13 @@
       me.updateRowsAndCheckBoxes();
     },
     getSelection(){
-      const items = [];
-
-      this.store.selectedItemsMap.forEach(item => !item.$isGroupRow && items.push(item));
-
-      return items;
+      return this.store.getSelection();
     },
     generateCellsSelectionRange(){
       const me = this;
       const store = me.store;
-      const activeCellRowIndex = store.idRowIndexesMap.get(me.activeCellRowId);
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const activeCellRowIndex = store.getRowIndexById(me.activeCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const rows = [];
       const columns = [];
 
@@ -683,7 +679,7 @@
         if (!row) return;
 
         const itemId = row.getAttribute('row-id');
-        const item = me.store.idItemMap[itemId];
+        const item = me.store.getItemById(itemId);
         const columnIndex = Number(me.activeCellEl.getAttribute('col-index'));
         const column = me.columns[columnIndex];
         const rowIndex = row.getAttribute('row-index');
@@ -816,7 +812,7 @@
 
         const rowIndex = rowEl.getAttribute('row-index');
         const itemId = rowEl.getAttribute('row-id');
-        const item = store.idItemMap[itemId];
+        const item = store.getItemById(itemId);
         const columnIndex = Number(me.activeCellEl.getAttribute('col-index'));
         const column = me.columns[columnIndex];
 

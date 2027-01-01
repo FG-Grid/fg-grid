@@ -242,6 +242,19 @@
     generateId() {
       return String(this.idSeed++);
     }
+    getItemById(id) { return this.idItemMap[id]; }
+    getRowIndexById(id) { return this.idRowIndexesMap.get(id); }
+    getPrevRowIndexById(id) { return this.prevIdRowIndexesMap?.get(id); }
+    getSelectedCount() { return this.selectedItemsMap.size; }
+    isItemSelected(id) { return this.selectedItemsMap.has(id); }
+    getSelection() {
+      const items = [];
+      this.selectedItemsMap.forEach(item => !item.$isGroupRow && items.push(item));
+      return items;
+    }
+    getDataRange(start = 0, count = 100) {
+      return (this.displayedData || this.data).slice(start, start + count);
+    }
     getDataTotal() {
       return this.data.length;
     }

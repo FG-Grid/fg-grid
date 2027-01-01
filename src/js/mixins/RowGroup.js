@@ -146,7 +146,8 @@
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             if (!me.actualRowsIdSet.has(item.id)) itemsToRemove.push(item);
 
@@ -156,6 +157,7 @@
 
           itemsToRemove.forEach(item => {
             const rowEl = me.renderedRowsIdMap.get(item.id);
+            if (!rowEl) return;
             rowEl.style.zIndex = '0';
             rowEl.style.opacity = '0';
           });
@@ -167,7 +169,8 @@
           });
 
           me.timeOutRemoveRows = setTimeout(() => {
-            itemsToRemove.forEach(item => me.removeDomRowById(item.id));
+            itemsToRemove.forEach(item => { if (!me.actualRowsIdSet.has(item.id)) me.removeDomRowById(item.id); });
+            me.store.releaseRetiredView?.();
 
             newExpendedRowEls.forEach(rowEl => {
               rowEl.style['z-index'] = '';
@@ -428,6 +431,7 @@
 
       me.renderVisibleRows();
       store.memorizePrevRowIndexesMap();
+      store.releaseRetiredView?.();
 
       me.grouping = false;
     }

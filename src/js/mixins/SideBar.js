@@ -1096,6 +1096,7 @@
         sideBar: true,
         grid: {
           getUniqueColumnData: () => {
+            if (me.grid.store.isColumnar) return me.grid.store.getUniqueColumnData(column);
             const values = new Set();
             for(const item of me.grid.store.data){
               values.add(column.getter ? column.getter({

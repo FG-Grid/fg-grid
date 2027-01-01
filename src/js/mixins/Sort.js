@@ -173,7 +173,8 @@
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             !me.actualRowsIdSet.has(item.id) && itemsToRemove.push(item);
 
@@ -184,7 +185,8 @@
           clearTimeout(me.timeOutRemoveRows);
 
           me.timeOutRemoveRows = setTimeout(() => {
-            itemsToRemove.forEach(item => me.removeDomRowById(item.id));
+            itemsToRemove.forEach(item => { if (!me.actualRowsIdSet.has(item.id)) me.removeDomRowById(item.id); });
+            me.store.releaseRetiredView?.();
 
             me.sorting = false;
           }, 500);

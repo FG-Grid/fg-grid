@@ -1,3 +1,4 @@
+import type { BigDataStore, ColumnarSource } from './BigDataStore';
 import { Column, RenderParams, ChangeParams, CellClickParams, CellDblClickParams, RowStyle, RowClsRules } from './Column';
 
 type SideBarPanel = 'columns' | 'filters' | 'groups' | 'sorters';
@@ -81,7 +82,8 @@ interface GridConfig<TData = any> {
   filterBar?: boolean;
   defaults?: Column<TData>;
   columns: Column<TData>[];
-  data: TData[];
+  data?: TData[];
+  store?: BigDataStore<TData>;
   cloneData?: boolean;
   width?: number;
   height?: number;
@@ -249,7 +251,9 @@ declare class Grid<TData = any> implements GridConfig<TData> {
   setRowGroups(indices: string[]): boolean;
 
   // Data
-  setData(data: TData[]): void;
+  setData(data: TData[] | ColumnarSource): void;
+  getDataRange(start?: number, count?: number): TData[];
+  scrollToRow(rowIndex: number): boolean;
   setById(id: string, index: string|object, value?: Value): void;
   getItem(rowIndex: number): TData;
   getItemById(id: string): TData;
@@ -287,7 +291,8 @@ declare class Grid<TData = any> implements GridConfig<TData> {
   fire(eventName: string, params?: EventParams): void;
 
   columns: Column<TData>[];
-  data: TData[];
+  data?: TData[];
+  store?: BigDataStore<TData>;
   cloneData: boolean;
 }
 

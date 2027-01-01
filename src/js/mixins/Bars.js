@@ -400,7 +400,7 @@
             count: displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()
           });
         } else if(item.type === 'selectionCount'){
-          const selected = store.rowGroups.length ? me.grid.getSelection().length : store.selectedItemsMap.size;
+          const selected = store.isColumnar ? store.getSelectedCount() : store.rowGroups.length ? me.grid.getSelection().length : store.getSelectedCount();
           item.textEl.textContent = me.grid.getLangText('selectionCount', { count: selected.toLocaleString() });
         }
       });

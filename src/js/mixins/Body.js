@@ -553,12 +553,8 @@
       }
 
       const rowEl = div(ROW);
-
-      if (me.rowHeight !== 28) {
-        rowEl.style.height = `${me.rowHeight}px`;
-      }
-
-      const prevIndex = me.store.prevIdRowIndexesMap.get(item.id);
+      if (item.$isGroupRow) return me.renderRowGroup(item.rowIndex,item);
+      const prevIndex = (me.store.getPrevRowIndexById(item.id) ?? item.rowIndex);
       const index = item.rowIndex;
 
       let positionY;
@@ -729,7 +725,7 @@
       let rowIndex = item.rowIndex;
 
       if (prevPosition) {
-        rowIndex = me.store.prevIdRowIndexesMap.get(item.id);
+        rowIndex = (me.store.getPrevRowIndexById(item.id) ?? item.rowIndex);
       }
 
       let positionY = rowIndex * me.rowHeight;
@@ -796,7 +792,7 @@
     },
     updateRowGroupCellExpandedCls(group){
       const cell = this.bodyEl.querySelector(`div[row-group="${group.replaceAll('-', '$').replaceAll('/', '-')}"] .${ROW_GROUP_CELL}`);
-      cell.classList.toggle(ROW_GROUP_EXPANDED_CELL);
+      cell?.classList.toggle(ROW_GROUP_EXPANDED_CELL);
     },
     updateAllRowGroupCellsExtendedCls(){
       const me = this;
@@ -806,6 +802,7 @@
         const $rowGroupValue = row.getAttribute('row-group').replaceAll('-', '/').replaceAll('$', '-');
         const cell = row.querySelector(`.${ROW_GROUP_CELL}`);
         const expanded = me.store.expandedGroups[$rowGroupValue];
+        if (!cell) return;
         const hasExpandedCls = cell.classList.contains(ROW_GROUP_EXPANDED_CELL);
 
         if(expanded && !hasExpandedCls){
@@ -881,7 +878,7 @@
           const row = cell.closest(`.${ROW}`);
           if (!row) return;
           const itemId = row.getAttribute('row-id');
-          const item = me.store.idItemMap[itemId];
+          const item = me.store.getItemById(itemId);
 
           if (!item) return;
 

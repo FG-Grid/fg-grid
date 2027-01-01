@@ -544,6 +544,9 @@
         }
       }
 
+      const externalStore = config.store;
+      if(externalStore !== undefined && !externalStore?.[Symbol.for('fg-grid.BigDataStore')]) throw new TypeError('store must be a BigDataStore');
+      if(externalStore && config.data !== undefined) throw new Error('Use either data or store, not both');
       let data = [];
       switch (Fancy.typeOf(config.data)){
         case 'array':
@@ -580,7 +583,8 @@
         delete config.rowGroupExpanded;
       }
 
-      me.initStore(storeConfig);
+      me.initStore(storeConfig, externalStore, config.columns || []);
+      delete config.store;
 
       delete config.data;
 
@@ -590,8 +594,13 @@
       const text = this.lang[key];
       return params ? text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match) : text;
     }
-    initStore(config) {
-      this.store = new Fancy.Store(config);
+    initStore(config, externalStore, columns) {
+      if (externalStore) {
+        externalStore.attach(this, config, columns);
+        this.store = externalStore;
+      } else {
+        this.store = new Fancy.Store(config);
+      }
     }
     ons() {
       const me = this;
@@ -661,7 +670,7 @@
 
       store.$dontDropExpandedGroups = true;
 
-      store.setData(me.cloneData === false ? data : structuredClone(data));
+      store.setData(store.isColumnar || me.cloneData === false ? data : structuredClone(data));
       me.updateHeaderCheckboxSelection();
       me.reRender();
       delete store.$dontDropExpandedGroups;
@@ -671,7 +680,7 @@
       const store = me.store;
       const scroller = me.scroller;
 
-      if(me.store.rowGroups.length){
+      if(me.store.rowGroups.length && !store.isColumnar){
         me.reConfigRowGroups();
       } else {
         me.terminateVisibleRows();
@@ -686,6 +695,7 @@
 
         me.renderVisibleRows();
         store.memorizePrevRowIndexesMap();
+        store.releaseRetiredView?.();
       }
     }
     destroy(){
@@ -704,6 +714,7 @@
       }
 
       if(Fancy.gridsMap.get(me.id) === me) Fancy.gridsMap.delete(me.id);
+      me.store.detach?.(me);
       me.destroyToolPanels?.();
       me.destroyBars?.();
       if(me.sideBarEl){
@@ -762,8 +773,8 @@
     }
     getCellParams(cell){
       const row = cell.parentElement;
-      const rowId = Number(row.getAttribute('row-id'));
-      const rowIndex = Number(row.getAttribute('row-id'));
+      const rowId = row.getAttribute('row-id');
+      const rowIndex = Number(row.getAttribute('row-index'));
       const columnIndex = Number(cell.getAttribute('col-index'));
       const columnId = cell.getAttribute('col-id');
 
@@ -795,6 +806,12 @@
     remove(rows){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) {
+        store.remove(rows);
+        me.reRender();
+        me.updateHeaderCheckboxesSelection();
+        return;
+      }
       rows = me.$processRowsToRemove(rows);
 
       if (rows.length === 0) return;
@@ -937,6 +954,11 @@
       const store = me.store;
 
       store.add(items, position);
+      if (store.isColumnar) {
+        me.reRender();
+        me.updateHeaderCheckboxesSelection();
+        return;
+      }
       delete store.$isOriginalDataIndexesSet;
 
       if(store.rowGroups.length){
@@ -974,6 +996,11 @@
     setById(id, index, value){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) {
+        store.setById(id, index, value);
+        me.reRender();
+        return;
+      }
       const row = me.renderedRowsIdMap.get(id);
       const flashChangesColors = me.flashChangesColors;
       const rowIndex = row?.getAttribute('row-index');
@@ -1025,7 +1052,7 @@
       row && me.rowCellsUpdateWithColumnRender(row, me.flashChanges);
     }
     getItemById(id) {
-      return this.store.idItemMap[id];
+      return this.store.getItemById(id);
     }
     getItem(rowIndex){
       const item = this.store.getItemByRowIndex(rowIndex);
@@ -1034,11 +1061,27 @@
     getData(){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) return store.getData();
       const data = store.displayedData || store.data;
 
       return data;
     }
+    scrollToRow(rowIndex){
+      if(!Number.isSafeInteger(rowIndex) || rowIndex < 0 || rowIndex >= this.store.getDisplayedDataTotal()) return false;
+      const scroller = this.scroller;
+      scroller.calcMaxScrollTop();
+      scroller.scrollTop = Math.min(rowIndex * this.rowHeight, scroller.maxScrollTop);
+      scroller.updateScrollTop();
+      scroller.syncBodyScroll();
+      this.renderVisibleRows();
+      this.removeNotNeededRows();
+      return true;
+    }
+    getDataRange(start = 0, count = 100){
+      return this.store.getDataRange(start, count);
+    }
     getColumnData(column){
+      if(this.store.isColumnar) return this.store.getColumnData(column);
       const me = this;
       const columnData = [];
 
@@ -1053,6 +1096,7 @@
       return columnData;
     }
     getUniqueColumnData(column){
+      if(this.store.isColumnar) return this.store.getUniqueColumnData(column);
       const me = this;
       const columnData = me.getColumnData(column);
       const dataSet = new Set(columnData);

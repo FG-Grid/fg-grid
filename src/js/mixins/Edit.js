@@ -21,7 +21,7 @@
       let row = cell.closest(`.${ROW}`);
       let itemId = row.getAttribute('row-id');
       let rowIndex = row.getAttribute('row-index');
-      let item = me.store.idItemMap[itemId];
+      let item = me.store.getItemById(itemId);
       const rowTop = Fancy.getTranslateY(row);
       let value = item[column.index];
       let valueBeforeEdit = value;
@@ -54,9 +54,22 @@
           column = me.columns[columnIndex];
           rowIndex = row.getAttribute('row-index');
           itemId = row.getAttribute('row-id');
-          item = me.store.idItemMap[itemId];
+          item = me.store.getItemById(itemId);
         }
 
+        if (me.store.isColumnar) {
+          if (column.setter) {
+            const before = {...item};
+            column.setter({item,column,rowIndex,columnIndex,value,cell,newValue:value});
+            const changes = {};
+            for (const key of Object.keys(item)) {
+              if (!['id','rowIndex','originalRowIndex','$selected','$rowGroupValue'].includes(key) && item[key] !== before[key]) changes[key] = item[key];
+            }
+            if (Object.keys(changes).length) me.store.setById(itemId,changes);
+          } else me.store.setById(itemId,column.index,value);
+          me.reRender();
+          return;
+        }
         if(column.setter){
           const params = {
             item,
@@ -283,7 +296,7 @@
 
         if(flash && !cell.style.backgroundColor){
           cellStyle.transition = 'background-color 2000ms';
-          cellStyle.backgroundColor = me.flashChangesColors[me.store.selectedItemsMap.has(itemId)?1:0];
+          cellStyle.backgroundColor = me.flashChangesColors[me.store.isItemSelected(itemId)?1:0];
 
           setTimeout(() => cellStyle.backgroundColor = '');
 
@@ -317,7 +330,8 @@
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             me.actualRowsIdSet.has(item.id) && me.updateRowPosition(item);
           });

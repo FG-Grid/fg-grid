@@ -15,6 +15,10 @@ import './store/mixins/RowGroup.js';
 import './store/mixins/Selection.js';
 import './store/mixins/Edit.js';
 
+import './store/columnar/ColumnStorage.js';
+import './store/columnar/Query.js';
+import './store/BigDataStore.js';
+
 import './Scroller.js';
 import './TouchScroller';
 import './Loading';

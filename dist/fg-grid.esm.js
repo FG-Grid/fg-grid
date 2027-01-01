@@ -5,7 +5,7 @@ let Grid$200;
 if(!IS_SERVER) {        
         
 const Fancy$1 = {
-  version: '2.1.1',
+  version: '2.2.1',
   isTouchDevice: 'ontouchstart' in window,
   gridIdSeed: 0,
   gridsMap: new Map(),
@@ -966,6 +966,19 @@ Fancy.copyText = (text) => {
     }
     generateId() {
       return String(this.idSeed++);
+    }
+    getItemById(id) { return this.idItemMap[id]; }
+    getRowIndexById(id) { return this.idRowIndexesMap.get(id); }
+    getPrevRowIndexById(id) { return this.prevIdRowIndexesMap?.get(id); }
+    getSelectedCount() { return this.selectedItemsMap.size; }
+    isItemSelected(id) { return this.selectedItemsMap.has(id); }
+    getSelection() {
+      const items = [];
+      this.selectedItemsMap.forEach(item => !item.$isGroupRow && items.push(item));
+      return items;
+    }
+    getDataRange(start = 0, count = 100) {
+      return (this.displayedData || this.data).slice(start, start + count);
     }
     getDataTotal() {
       return this.data.length;
@@ -3244,6 +3257,788 @@ Fancy.copyText = (text) => {
 })();
 
 (() => {
+  const unsigned = max => max <= 255 ? Uint8Array : max <= 65535 ? Uint16Array : Uint32Array;
+  const isNumericView = value => ArrayBuffer.isView(value) && !(value instanceof DataView) &&
+    !(value instanceof BigInt64Array) && !(value instanceof BigUint64Array);
+  const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+  const reserved = new Set(['id', 'rowIndex', 'originalRowIndex', '$selected', '$rowGroupValue', '$isGroupRow']);
+
+  // The storage owns its buffers. Row objects are generated only on demand.
+  class ColumnStorage {
+    constructor(data = []) {
+      this.columns = new Map();
+      this.idLookup = null;
+      this.ids = null;
+      if (Array.isArray(data)) {
+        if (data.length >= 0xffffffff) throw new RangeError('BigDataStore supports fewer than 2^32-1 rows');
+        this.length = data.length;
+        this.readRows(i => data[i], data.length);
+      } else if (data && own(data, 'columns')) {
+        this.readColumns(data);
+      } else {
+        throw new TypeError('BigDataStore data must be an array or a columnar source');
+      }
+    }
+
+    static encode(length, read) {
+      let numeric = true, min = Infinity, max = -Infinity, integer = true, nullable = false;
+      for (let i = 0; i < length; i++) {
+        const v = read(i);
+        if (v == null) { nullable = true; continue; }
+        if (typeof v !== 'number') { numeric = false; break; }
+        if (!Number.isInteger(v) || Object.is(v, -0)) integer = false;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      if (numeric) {
+        const Type = integer && min >= 0 && max <= 0xffffffff ? unsigned(max) :
+          integer && min >= -2147483648 && max <= 2147483647 ? Int32Array : Float64Array;
+        const values = new Type(length);
+        const nulls = nullable ? new Uint8Array(length) : null;
+        for (let i = 0; i < length; i++) {
+          const v = read(i);
+          if (v == null) nulls[i] = v === null ? 1 : 2;
+          else values[i] = v;
+        }
+        return { values, nulls };
+      }
+      const dictionary = [], lookup = new Map();
+      for (let i = 0; i < length; i++) {
+        const v = read(i);
+        if ((v !== null && typeof v === 'object') || typeof v === 'function' || typeof v === 'symbol') {
+          throw new TypeError('BigDataStore supports scalar values (use the default Store for nested objects)');
+        }
+        if (!lookup.has(v)) { lookup.set(v, dictionary.length); dictionary.push(v); }
+      }
+      const values = new (unsigned(dictionary.length - 1))(length);
+      for (let i = 0; i < length; i++) values[i] = lookup.get(read(i));
+      return { values, dictionary, lookup };
+    }
+
+    readRows(read, length, fields) {
+      const keys = new Set(fields || []);
+      if (!fields) for (let i = 0; i < length; i++) {
+        const item = read(i);
+        if (!item || typeof item !== 'object') throw new TypeError('Expected row object');
+        for (const key of Object.keys(item)) if (!reserved.has(key)) keys.add(key);
+      }
+      this.readIds(length, i => read(i).id);
+      for (const key of keys) this.columns.set(key, ColumnStorage.encode(length, i => read(i)[key]));
+    }
+
+    readIds(length, read) {
+      // Common auto-generated or contiguous numeric IDs require no per-row allocations.
+      let base = 0, dense = true;
+      if (length && read(0) !== undefined) base = Number(read(0));
+      if (!Number.isSafeInteger(base) || base < 0 || !Number.isSafeInteger(base + length)) dense = false;
+      let seed = 0;
+      for (let i = 0; i < length && dense; i++) {
+        const raw = read(i), id = raw === undefined ? String(seed++) : String(raw);
+        if (id !== String(base + i)) dense = false;
+      }
+      if (dense) { this.idBase = base; return; }
+      this.ids = new Array(length);
+      this.idLookup = new Map();
+      seed = 0;
+      for (let i = 0; i < length; i++) {
+        const raw = read(i), id = raw === undefined ? String(seed++) : String(raw);
+        if (id.startsWith('@fg-group:') || this.idLookup.has(id)) throw new Error('Duplicate or reserved row id: ' + id);
+        this.ids[i] = id;
+        this.idLookup.set(id, i);
+      }
+    }
+
+    readColumns(source) {
+      const { columns, length, takeOwnership = false } = source;
+      if (!Number.isSafeInteger(length) || length < 0 || length >= 0xffffffff) throw new RangeError('Invalid columnar row count');
+      this.length = length;
+      for (const [key, input] of Object.entries(columns)) {
+        if (key === 'id') continue;
+        if (reserved.has(key)) throw new Error('Reserved field: ' + key);
+        const values = isNumericView(input) ? input : input?.values;
+        if (!isNumericView(values) || values.length !== length) throw new TypeError('Invalid column: ' + key);
+        let dictionary, lookup;
+        if (input.dictionary !== undefined) {
+          if (!Array.isArray(input.dictionary)) throw new TypeError('Invalid dictionary: ' + key);
+          dictionary = input.dictionary.slice();
+          if (dictionary.some(v => (v !== null && typeof v === 'object') || typeof v === 'function' || typeof v === 'symbol')) throw new TypeError('Expected scalar dictionary values');
+          lookup = new Map(dictionary.map((v, i) => [v, i]));
+          if (lookup.size !== dictionary.length) throw new Error('Duplicate dictionary value');
+          for (let i = 0; i < length; i++) {
+            if (!Number.isInteger(values[i]) || values[i] < 0 || values[i] >= dictionary.length) throw new RangeError('Invalid dictionary code: ' + key);
+          }
+        }
+        const nulls = input.nulls;
+        if (nulls !== undefined && (!(nulls instanceof Uint8Array) || nulls.length !== length || dictionary)) throw new TypeError('Invalid null mask');
+        this.columns.set(key, { values: takeOwnership ? values : values.slice(), dictionary, lookup,
+          nulls: nulls ? (takeOwnership ? nulls : nulls.slice()) : null });
+      }
+      const ids = columns.id;
+      if (ids !== undefined && ((!Array.isArray(ids) && !isNumericView(ids)) || ids.length !== length)) throw new TypeError('Invalid id column');
+      if (ids === undefined) this.idBase = 0;
+      else this.readIds(length, i => ids[i]);
+    }
+
+    idAt(slot) { return this.ids ? this.ids[slot] : String(this.idBase + slot); }
+    slotById(id) {
+      if (id === undefined || id === null) return undefined;
+      if (this.idLookup) return this.idLookup.get(String(id));
+      const slot = Number(id) - this.idBase;
+      return Number.isInteger(slot) && slot >= 0 && slot < this.length && String(id) === this.idAt(slot) ? slot : undefined;
+    }
+    get(key, slot) {
+      if (key === 'id') return this.idAt(slot);
+      const col = this.columns.get(key);
+      if (!col) return undefined;
+      if (col.nulls?.[slot]) return col.nulls[slot] === 1 ? null : undefined;
+      return col.dictionary ? col.dictionary[col.values[slot]] : col.values[slot];
+    }
+    row(slot) {
+      const item = { id: this.idAt(slot) };
+      for (const key of this.columns.keys()) {
+        if (key === '__proto__') Object.defineProperty(item,key,{value:this.get(key,slot),enumerable:true,writable:true,configurable:true});
+        else item[key] = this.get(key, slot);
+      }
+      return item;
+    }
+    set(key, slot, value) {
+      if (reserved.has(key)) throw new Error('Cannot modify reserved field: ' + key);
+      const col = this.columns.get(key);
+      if (col?.dictionary && col.lookup.has(value)) { col.values[slot] = col.lookup.get(value); return; }
+      if (col && !col.dictionary && typeof value === 'number' &&
+          (col.values instanceof Float64Array || Number.isInteger(value) && !Object.is(value, -0) &&
+            (col.values instanceof Int32Array ? value >= -2147483648 && value <= 2147483647 :
+              value >= 0 && value <= (col.values instanceof Uint8Array ? 255 : col.values instanceof Uint16Array ? 65535 : col.values instanceof Uint32Array ? 0xffffffff : -1)))) {
+        col.values[slot] = value;
+        if (col.nulls) col.nulls[slot] = 0;
+        return;
+      }
+      if (col && !col.dictionary && value == null) {
+        col.nulls ||= new Uint8Array(this.length);
+        col.nulls[slot] = value === null ? 1 : 2;
+        return;
+      }
+      // Widen or rebuild only the affected column, not the table.
+      this.columns.set(key, ColumnStorage.encode(this.length, i => i === slot ? value : this.get(key, i)));
+    }
+    get byteLength() {
+      let size = 0;
+      for (const col of this.columns.values()) size += col.values.byteLength + (col.nulls?.byteLength || 0);
+      return size;
+    }
+  }
+
+  Fancy.ColumnStorage = ColumnStorage;
+})();
+
+(() => {
+  const lower = v => String(v).toLocaleLowerCase();
+
+  function predicate(value, sign) {
+    const text = lower(value), list = Array.isArray(value) ? new Set(value.map(lower)) : null;
+    const regex = sign === 'regex' ? new RegExp(text) : null;
+    switch (sign) {
+      case 'in': return list ? v => !list.size || list.has(lower(v)) : v => lower(v) === text;
+      case '=': return list ? v => !list.size || list.has(lower(v)) : v => lower(v).includes(text);
+      case '!=': return v => !lower(v).includes(text);
+      case '==': return v => lower(v) === text;
+      case '!==': return v => lower(v) !== text;
+      case '>': return v => v > text;
+      case '<': return v => v < text;
+      case 'a_': return v => lower(v).startsWith(text);
+      case '_a': return v => lower(v).endsWith(text);
+      case 'regex': return v => regex.test(lower(v));
+      case 'empty': return v => v == null || v === '';
+      case '!empty': return v => v != null && v !== '';
+      case '+': return v => v >= 0;
+      case '-': return v => v < 0;
+      default: throw new Error('Unsupported filter: ' + sign);
+    }
+  }
+
+  const compare = (a, b, type) => {
+    if (type === 'string') return String(a ?? '').localeCompare(String(b ?? ''));
+    if (type === 'boolean') return Number(a === true) - Number(b === true);
+    if (a == null || b == null) return a == null ? (b == null ? 0 : -1) : 1;
+    const x = Number(a), y = Number(b);
+    if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) ? (Number.isNaN(y) ? 0 : -1) : 1;
+    return x === y ? 0 : x < y ? -1 : 1;
+  };
+
+  function typedOrder(length) {
+    const order = new Uint32Array(length);
+    for (let i = 0; i < length; i++) order[i] = i;
+    return order;
+  }
+
+  // Posting index for dictionary-encoded fields: one uint32 slot per row.
+  function buildIndex(col) {
+    const offsets = new Uint32Array(col.dictionary.length + 1);
+    for (let i = 0; i < col.values.length; i++) offsets[col.values[i] + 1]++;
+    for (let i = 1; i < offsets.length; i++) offsets[i] += offsets[i - 1];
+    const cursor = offsets.slice(), postings = new Uint32Array(col.values.length);
+    for (let i = 0; i < col.values.length; i++) postings[cursor[col.values[i]]++] = i;
+    return { offsets, postings };
+  }
+
+  function sortSlots(order, column, dir, storage, getValue, scratch, postings) {
+    const col = storage.columns.get(column.index), desc = dir === 'DESC', mul = desc ? -1 : 1;
+    if (!column.getter && col?.dictionary) {
+      const values = col.values, dictionary = col.dictionary;
+      const codes = typedOrder(dictionary.length);
+      codes.sort((a,b) => mul * compare(dictionary[a], dictionary[b], column.type));
+      // Equal comparison keys must retain stable input order.
+      const rank = new Uint32Array(codes.length);
+      let unique = 0;
+      for (let i = 0; i < codes.length; i++) {
+        if (i && compare(dictionary[codes[i-1]], dictionary[codes[i]], column.type) !== 0) unique++;
+        rank[codes[i]] = unique;
+      }
+      if (postings && unique + 1 === codes.length) {
+        let write = 0;
+        for (const code of codes) {
+          const part = postings.postings.subarray(postings.offsets[code], postings.offsets[code+1]);
+          order.set(part, write); write += part.length;
+        }
+        return;
+      }
+      const counts = new Uint32Array(unique+1);
+      for (let i = 0; i < order.length; i++) counts[rank[values[order[i]]]]++;
+      let total = 0;
+      for (let i = 0; i < counts.length; i++) { const count = counts[i]; counts[i] = total; total += count; }
+      for (let i = 0; i < order.length; i++) { const slot = order[i]; scratch[counts[rank[values[slot]]]++] = slot; }
+      order.set(scratch.subarray(0, order.length));
+      return;
+    }
+    if (!column.getter && col && !col.nulls && ['number','currency'].includes(column.type) &&
+      (col.values instanceof Uint8Array || col.values instanceof Uint16Array || col.values instanceof Uint32Array || col.values instanceof Int32Array)) {
+      let src = order, dst = scratch;
+      const keys = col.values, signed = keys instanceof Int32Array ? 0x80000000 : 0, invert = desc ? 0xffffffff : 0;
+      const counts = new Uint32Array(256);
+      for (let shift = 0; shift < 32; shift += 8) {
+        counts.fill(0);
+        for (let i = 0; i < order.length; i++) counts[((keys[src[i]] ^ signed ^ invert) >>> shift) & 255]++;
+        let total = 0;
+        for (let i = 0; i < 256; i++) { const count = counts[i]; counts[i] = total; total += count; }
+        for (let i = 0; i < order.length; i++) { const slot = src[i]; dst[counts[((keys[slot] ^ signed ^ invert) >>> shift) & 255]++] = slot; }
+        [src,dst] = [dst,src];
+      }
+      return;
+    }
+    order.sort((a,b) => mul * compare(getValue(column,a), getValue(column,b), column.type));
+  }
+
+  function filterSlots(order, filters, storage, getValue) {
+    let count = order.length;
+    for (const { column, value, sign } of filters) {
+      const test = predicate(value, sign), col = storage.columns.get(column.index);
+      let write = 0;
+      if (!column.getter && col?.dictionary) {
+        const mask = Uint8Array.from(col.dictionary, v => Number(test(v))), values = col.values;
+        for (let i = 0; i < count; i++) { const slot = order[i]; if (mask[values[slot]]) order[write++] = slot; }
+      } else if (!column.getter && col && !col.nulls && ['>','<','+','-'].includes(sign)) {
+        const n = Number(value), values = col.values;
+        for (let i = 0; i < count; i++) { const slot = order[i], v = values[slot];
+          if (sign === '>' ? v > n : sign === '<' ? v < n : sign === '+' ? v >= 0 : v < 0) order[write++] = slot;
+        }
+      } else for (let i = 0; i < count; i++) { const slot = order[i]; if (test(getValue(column,slot))) order[write++] = slot; }
+      count = write;
+    }
+    return order.subarray(0,count);
+  }
+
+  Fancy.ColumnarQuery = { predicate, compare, typedOrder, buildIndex, sortSlots, filterSlots };
+})();
+
+(() => {
+  const { ColumnStorage, ColumnarQuery: Q } = Fancy;
+  const NONE = 0xffffffff;
+  const groupId = path => '@fg-group:' + path;
+  const segment = value => encodeURIComponent(String(value));
+  const groupPath = (storage, fields, slot) => fields.map(key => segment(storage.get(key,slot))).join('/');
+  function findSpan(spans, index, start, end) {
+    let lo = 0, hi = spans.length - 1;
+    while (lo <= hi) {
+      const m = (lo + hi) >>> 1, span = spans[m];
+      if (index < span[start]) hi = m - 1;
+      else if (index >= span[end]) lo = m + 1;
+      else return span;
+    }
+  }
+
+  /**
+   * Opt-in Store for scalar, columnar data. No per-row object array or per-row
+   * position Map is retained. Each instance owns its storage, view and indexes.
+   */
+  class BigDataStore {
+    isColumnar = true;
+    [Symbol.for('fg-grid.BigDataStore')] = true;
+    sorters = [];
+    filters = [];
+    prevAction = '';
+    selectedCount = 0;
+    selected = null;
+    groupDetails = Object.create(null);
+    expandedGroups = Object.create(null);
+
+    constructor(config = {}) {
+      this.columns = config.columns || [];
+      this.filterConditionSeed = 0;
+      this.rowGroups = config.rowGroups || [];
+      this.aggregations = config.aggregations || [];
+      this.defaultRowGroupSort = config.defaultRowGroupSort || 'asc-string';
+      this.initialExpansion = config.rowGroupExpanded || [];
+      this.expansionOverrides = new Map();
+      this.indexFields = Object.keys(config.dataIndexes || {});
+      this.onChange = config.onChange;
+      this.indexFields = [...new Set([...this.indexFields,...this.columns.filter(c=>c.dataIndex).map(c=>c.index)])];
+      this.setData(config.data || []);
+    }
+    // Grid view metadata is attached once without re-encoding the source.
+    attach(grid, config, columns) {
+      if (this.grid && this.grid !== grid) throw new Error('BigDataStore is already attached to a grid');
+      this.grid = grid;
+      this.columns = columns;
+      this.onGridChange = config.onChange;
+      this.rowGroups = config.rowGroups || [];
+      this.aggregations = config.aggregations || [];
+      this.defaultRowGroupSort = config.defaultRowGroupSort;
+      this.initialExpansion = config.rowGroupExpanded || [];
+      this.expansionOverrides.clear();
+      this.indexFields = [...new Set([...this.indexFields, ...Object.keys(config.dataIndexes || {})])];
+      // A detached store may have been queried. The grid owns its view state.
+      this.filters = [];
+      this.sorters = [];
+      this.buildIndexes();
+      this.rebuild();
+      this.releaseRetiredView();
+    }
+    detach(grid) {
+      if (this.grid === grid) {
+        this.grid = null;
+        this.onGridChange = null;
+        this.columns = this.columns.map(({index, type, getter}) => ({index,type,getter}));
+        this.filters = [];
+        this.sorters = [];
+        this.rowGroups = [];
+        this.aggregations = [];
+        this.rebuild();
+        this.releaseRetiredView();
+      }
+    }
+    resolveColumn(column) {
+      if (!column) throw new TypeError('Expected column');
+      if (typeof column !== 'string') return column.id === undefined || !column.type ? {...column,id:column.id ?? column.index,type:column.type || (this.storage.columns.get(column.index)?.dictionary ? 'string' : 'number')} : column;
+      const c = this.columns.find(c => c.index === column || c.id === column);
+      if (c) return c.id === undefined || !c.type ? {...c,id:c.id ?? c.index,type:c.type || (this.storage.columns.get(c.index)?.dictionary ? 'string' : 'number')} : c;
+      const col = this.storage.columns.get(column);
+      if (!col && column !== 'id') throw new Error('Unknown column: ' + column);
+      return {id:column,index:column,type:column === 'id' || col?.dictionary ? 'string' : 'number'};
+    }
+    createFilterConditionId() {
+      let id;
+      do { id = 'fg-condition-' + (++this.filterConditionSeed); } while (this.filters.some(f => f.id === id));
+      return id;
+    }
+    getFilterConditions() {
+      return this.filters.map(f => ({...f,value:Array.isArray(f.value) ? f.value.slice() : f.value}));
+    }
+    applyFilterConditions(conditions) {
+      const next = conditions.map(f => ({...f,column:this.resolveColumn(f.column),id:f.id || this.createFilterConditionId(),value:Array.isArray(f.value) ? f.value.slice() : f.value}));
+      next.forEach(f => Q.predicate(f.value,f.sign));
+      this.filters = next;
+      this.prevAction = 'filter';
+      this.rebuild();
+    }
+    setSorters(sorters) {
+      this.sorters = sorters.map(s => ({column:this.resolveColumn(s.column),dir:s.dir}));
+      this.prevAction = 'sort';
+      this.rebuild();
+    }
+    setData(data) {
+      const storage = new ColumnStorage(data);
+      this.storage = storage;
+      this.selected = null;
+      this.selectedCount = 0;
+      this.indexes = new Map();
+      this.buildIndexes();
+      this.view = null;
+      this.previous = null;
+      this.retired = null;
+      this.rebuild();
+      this.memorizePrevRowIndexesMap();
+    }
+    buildIndexes() {
+      this.indexes.clear();
+      for (const key of this.indexFields) this.refreshIndex(key);
+    }
+    refreshIndex(key) {
+      this.indexes.delete(key);
+      const col = this.storage.columns.get(key);
+      if (col?.dictionary) this.indexes.set(key,Q.buildIndex(col));
+    }
+    getDataTotal() { return this.storage.length; }
+    getDisplayedDataTotal() { return this.view.length; }
+    getValue(column, slot) {
+      if (column.getter) return column.getter({ item: this.storage.row(slot), column });
+      return this.storage.get(column.index, slot);
+    }
+    getRowIndexById(id, view = this.view) {
+      if (!view) return undefined;
+      const group = view.groupPositions.get(String(id));
+      if (group !== undefined) return group;
+      const slot = this.storage.slotById(id);
+      if (slot === undefined) return undefined;
+      const raw = view.inverse ? view.inverse[slot] : slot;
+      if (raw === NONE || raw >= view.count) return undefined;
+      if (!view.grouped) return raw;
+      const span = findSpan(view.leaves,raw,'raw','rawEnd');
+      return span ? span.start + raw - span.raw : undefined;
+    }
+    getPrevRowIndexById(id) { return this.getRowIndexById(id,this.previous); }
+    memorizePrevRowIndexesMap() { this.previous = this.view; }
+    materialize(slot, rowIndex) {
+      const item = this.storage.row(slot);
+      item.originalRowIndex = slot;
+      item.rowIndex = rowIndex;
+      item.$selected = this.isSelected(slot);
+      if (this.rowGroups.length) item.$rowGroupValue = groupPath(this.storage,this.rowGroups,slot);
+      return item;
+    }
+    getItemByRowIndex(index) {
+      index = Number(index);
+      if (!Number.isInteger(index) || index < 0 || index >= this.view.length) return undefined;
+      const view = this.view;
+      if (!view.grouped) return this.materialize(view.order ? view.order[index] : index,index);
+      const span = findSpan(view.spans,index,'start','end');
+      if (!span) return undefined;
+      return span.node || this.materialize(view.order[span.raw + index - span.start],index);
+    }
+    getItemById(id) {
+      const key = String(id);
+      if (key.startsWith('@fg-group:')) return this.view.groups.get(key) || this.retired?.groups.get(key);
+      const slot = this.storage.slotById(id);
+      if (slot === undefined) return undefined;
+      const index = this.getRowIndexById(id) ?? this.getRowIndexById(id,this.retired) ?? slot;
+      return this.materialize(slot,index);
+    }
+    getDataRange(start = 0, count = 100) {
+      if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid data range');
+      const result = [], end = Math.min(this.getDisplayedDataTotal(),start+count);
+      for (let i = Math.max(0,start); i < end; i++) result.push(this.getItemByRowIndex(i));
+      return result;
+    }
+    getData() { return this.getDataRange(0,this.getDisplayedDataTotal()); }
+    get rowCount() { return this.getDataTotal(); }
+    get displayedRowCount() { return this.getDisplayedDataTotal(); }
+    getColumnData(column) {
+      column = this.resolveColumn(column);
+      if (!column.index) return false;
+      return Array.from({length:this.storage.length},(_,i) => this.getValue(column,i));
+    }
+    getUniqueColumnData(column) {
+      column = this.resolveColumn(column);
+      if (column.getter) { const result = new Set(); for (let i=0;i<this.storage.length;i++) result.add(this.getValue(column,i)); return [...result].sort(); }
+      const col = this.storage.columns.get(column.index);
+      if (col?.dictionary) return col.dictionary.slice().sort();
+      const values = new Set();
+      for (let i = 0; i < this.storage.length; i++) values.add(this.storage.get(column.index,i));
+      return Array.from(values).sort();
+    }
+    get memoryBytes() {
+      let size = this.storage.byteLength + (this.selected?.byteLength || 0);
+      for (const index of this.indexes.values()) size += index.offsets.byteLength + index.postings.byteLength;
+      const buffers = new Set();
+      for (const view of [this.view,this.previous,this.retired]) if (view) {
+        for (const arr of [view.order,view.inverse]) if (arr && !buffers.has(arr.buffer)) {
+          buffers.add(arr.buffer); size += arr.buffer.byteLength;
+        }
+      }
+      return size;
+    }
+
+    rebuild() {
+      const n = this.storage.length;
+      const grouped = this.rowGroups.length > 0;
+      let order = null, inverse = null, count = n;
+      if (grouped || this.sorters.length || this.filters.length) {
+        let filters = this.filters;
+        // Exact or single-dictionary-match filter can start directly from postings.
+        if (filters.length) {
+          const first = filters[0], index = this.indexes.get(first.column.index);
+          const col = this.storage.columns.get(first.column.index);
+          if (index && !first.column.getter) {
+            const test = Q.predicate(first.value,first.sign), codes = [];
+            for (let i=0;i<col.dictionary.length;i++) if (test(col.dictionary[i])) codes.push(i);
+            if (codes.length <= 1) {
+              order = codes.length ? index.postings.slice(index.offsets[codes[0]],index.offsets[codes[0]+1]) : new Uint32Array(0);
+              filters = filters.slice(1);
+            }
+          }
+        }
+        order ||= Q.typedOrder(n);
+        if (filters.length) order = Q.filterSlots(order,filters,this.storage,this.getValue.bind(this));
+        count = order.length;
+        if (this.sorters.length || grouped) {
+          const scratch = new Uint32Array(count);
+          // The most recently added sort is the primary sort in the legacy Store.
+          for (let i = 0; i < this.sorters.length; i++) {
+            const {column,dir} = this.sorters[i];
+            const index = !this.filters.length && i === 0 && this.sorters.length === 1 ?
+              this.indexes.get(column.index) : undefined;
+            Q.sortSlots(order,column,dir,this.storage,this.getValue.bind(this),scratch,index);
+          }
+          // Stable group keys are applied last, leaving sorted order within leaves.
+          for (let i = this.rowGroups.length-1; i >= 0; i--) {
+            const key = this.rowGroups[i];
+            const index = !this.filters.length && !this.sorters.length && i === this.rowGroups.length-1 ?
+              this.indexes.get(key) : undefined;
+            Q.sortSlots(order,{index:key,type:'string'},'ASC',this.storage,this.getValue.bind(this),scratch,index);
+          }
+        }
+        inverse = new Uint32Array(n);
+        inverse.fill(NONE);
+        for (let i = 0; i < count; i++) inverse[order[i]] = i;
+      }
+      const old = this.view;
+      this.retired = old;
+      this.previous = old;
+      const view = { order,inverse,count,length:count,grouped,groups:new Map(),groupPositions:new Map(),spans:[],leaves:[],roots:[] };
+      this.view = view;
+      if (grouped) {
+        view.roots = this.buildGroups(view,0,0,count,'');
+        this.flattenGroups();
+      } else {
+        this.groupDetails = Object.create(null);
+        this.groupDetailsForFiltering = this.groupDetails;
+        this.expandedGroups = Object.create(null);
+      }
+      if (!this.grid) this.releaseRetiredView();
+    }
+    isExpanded(path) {
+      if (this.expansionOverrides.has(path)) return this.expansionOverrides.get(path);
+      if (typeof this.initialExpansion === 'function') return Boolean(this.initialExpansion(path));
+      if (Array.isArray(this.initialExpansion)) return this.initialExpansion.includes(path);
+      return this.initialExpansion === true;
+    }
+    buildGroups(view,level,start,end,parent) {
+      const key = this.rowGroups[level], nodes = [], col = this.storage.columns.get(key);
+      const fastValues = col && !col.nulls && (!col.dictionary || new Set(col.dictionary.map(String)).size === col.dictionary.length) ? col.values : null;
+      let i = start;
+      while (i < end) {
+        const slot = view.order[i], value = this.storage.get(key,slot);
+        const part = segment(value), path = parent ? parent + '/' + part : part;
+        let j = i+1;
+        if (fastValues) {
+          const code = fastValues[slot];
+          while (j < end && (fastValues[view.order[j]] === code || Object.is(fastValues[view.order[j]],code))) j++;
+        } else while (j < end && segment(this.storage.get(key,view.order[j])) === part) j++;
+        const node = { id:groupId(path), $isGroupRow:true, $rowGroupValue:path, $rowDisplayGroupValue:String(value),
+          $groupLevel:level, $hasChildrenGroups:level+1<this.rowGroups.length, start:i,end:j,amount:j-i,
+          rowIndex:-1,expanded:this.isExpanded(path),$agValues:{} };
+        if (node.$hasChildrenGroups) node.children = this.buildGroups(view,level+1,i,j,path);
+        node.childrenAmount = node.children?.length ?? node.amount;
+        for (const ag of this.aggregations) node.$agValues[ag.index] = this.aggregate(ag,view.order,i,j);
+        view.groups.set(node.id,node);
+        nodes.push(node); i=j;
+      }
+      const dir = String(this.defaultRowGroupSort).startsWith('desc') ? -1 : 1;
+      if (String(this.defaultRowGroupSort).endsWith('amount')) nodes.sort((a,b)=>dir*(a.amount-b.amount));
+      else nodes.sort((a,b)=>dir*a.$rowDisplayGroupValue.localeCompare(b.$rowDisplayGroupValue));
+      return nodes;
+    }
+    aggregate(ag,order,start,end) {
+      let sum=0,min=Infinity,max=-Infinity,count=0;
+      if (typeof ag.fn === 'function') {
+        return ag.fn(Array.from(order.subarray(start,end),slot=>this.storage.get(ag.index,slot)));
+      }
+      for (let i=start;i<end;i++) {
+        const value=this.storage.get(ag.index,order[i]);
+        if (value==null || !Number.isFinite(Number(value))) continue;
+        const v=Number(value); sum+=v; if(v<min)min=v; if(v>max)max=v; count++;
+      }
+      switch(ag.fn){case 'sum':return sum;case 'avg':return count?Number((sum/count).toFixed(2)):null;
+        case 'min':return count?min:null;case 'max':return count?max:null;case 'count':return count;default:return '';}
+    }
+    flattenGroups() {
+      const view = this.view;
+      view.spans = []; view.leaves=[]; view.groupPositions=new Map();
+      this.groupDetails=Object.create(null); this.expandedGroups=Object.create(null);
+      for (const node of view.groups.values()) {
+        node.rowIndex=-1; node.expanded=this.isExpanded(node.$rowGroupValue);
+        this.groupDetails[node.$rowGroupValue]=node;
+        if (node.expanded) this.expandedGroups[node.$rowGroupValue]=true;
+      }
+      let pos=0;
+      const visit=nodes=>{
+        for(const node of nodes) {
+          node.rowIndex=pos; view.groupPositions.set(node.id,pos);
+          view.spans.push({start:pos,end:++pos,node});
+          if(!node.expanded)continue;
+          if(node.children) visit(node.children);
+          else {
+            const span={start:pos,end:pos+node.amount,raw:node.start,rawEnd:node.end};
+            view.spans.push(span);view.leaves.push(span);pos=span.end;
+          }
+        }
+      };
+      visit(view.roots); view.length=pos;
+      // Display spans may be reordered by amount; raw spans must remain sorted.
+      view.leaves.sort((a,b)=>a.raw-b.raw);
+      this.groupDetailsForFiltering=this.groupDetails;
+      this.updateGroupSelection();
+    }
+    reConfigRowGroups(groups) {
+      if (groups.join('\0') !== this.rowGroups.join('\0')) { this.expansionOverrides.clear(); this.initialExpansion=[]; }
+      this.rowGroups=groups.slice();this.rebuild();
+    }
+    changeExpansion(change) {
+      // Preserve the old view's position index for the original row animation.
+      this.previous=this.view;
+      this.retired=this.view;
+      this.view={...this.view};
+      change(); this.flattenGroups();
+      if(!this.grid) this.releaseRetiredView();
+    }
+    expand(group) { this.changeExpansion(()=>this.expansionOverrides.set(group,true)); }
+    collapse(group) { this.changeExpansion(()=>this.expansionOverrides.set(group,false)); }
+    toggleExpand(group) { this.isExpanded(group)?this.collapse(group):this.expand(group); }
+    expandForFiltering(group) { this.expand(group); }
+    collapseForFiltering(group) { this.collapse(group); }
+    expandAll() { this.changeExpansion(()=>{ for(const g of this.view.groups.values())this.expansionOverrides.set(g.$rowGroupValue,true); }); }
+    collapseAll() { this.changeExpansion(()=>{ for(const g of this.view.groups.values())this.expansionOverrides.set(g.$rowGroupValue,false); }); }
+
+    sort(column,dir='ASC',multi=false) {
+      column = this.resolveColumn(column);
+      this.sorters=multi?this.sorters.filter(s=>s.column.id!==column.id):[];
+      this.sorters.push({column,dir});this.prevAction='sort';this.rebuild();
+    }
+    clearSort(column,multi) {
+      if (column) column = this.resolveColumn(column);
+      this.sorters=column&&multi?this.sorters.filter(s=>s.column.id!==column.id):[];this.rebuild();
+    }
+    removeFilter(column,sign) {
+      if (column) column = this.resolveColumn(column);
+      this.filters=column?this.filters.filter(f=>f.column.id!==column.id || sign&&f.sign!==sign):[];
+    }
+    filter(column,value,sign='=',oneFilterPerColumn=false) {
+      if(!column)return;
+      column = this.resolveColumn(column);
+      if(value!==null) Q.predicate(value,sign); // validate before changing state
+      this.removeFilter(column,oneFilterPerColumn?undefined:sign);
+      if(value!==null)this.filters.push({id:this.createFilterConditionId(),column,value:Array.isArray(value)?value.slice():value,sign});
+      this.prevAction='filter';this.rebuild();
+    }
+    clearFilter(column,sign) { this.removeFilter(column,sign);this.rebuild(); }
+    filterForRowGrouping(...args) { this.filter(...args); }
+    clearFilterForGrouping(...args) { this.clearFilter(...args); }
+
+    isSelected(slot) { return Boolean(this.selected && (this.selected[slot>>>3] & (1<<(slot&7)))); }
+    setSelected(slot,value) {
+      this.selected ||= new Uint8Array(Math.ceil(this.storage.length/8));
+      const was=this.isSelected(slot);
+      if(was===value)return;
+      if(value)this.selected[slot>>>3]|=1<<(slot&7);
+      else this.selected[slot>>>3]&=~(1<<(slot&7));
+      this.selectedCount+=value?1:-1;
+    }
+    selectRowItem(item,value=true) {
+      const slot=this.storage.slotById(item.id);
+      if(slot!==undefined){this.setSelected(slot,Boolean(value));item.$selected=Boolean(value);this.updateGroupSelection();}
+    }
+    selectGroupRowItems(item,value=true) {
+      const node=this.view.groups.get(item.id);
+      if(node)for(let i=node.start;i<node.end;i++)this.setSelected(this.view.order[i],Boolean(value));
+      this.updateGroupSelection();
+    }
+    selectAll(value=true) {
+      if(value){this.selected=new Uint8Array(Math.ceil(this.storage.length/8));this.selected.fill(255);this.selectedCount=this.storage.length;}
+      else {this.selected=null;this.selectedCount=0;}
+      this.updateGroupSelection();
+    }
+    updateGroupSelection() {
+      if(!this.view?.grouped)return;
+      for(const node of this.view.groups.values()){
+        let n=0;
+        if(this.selectedCount===this.storage.length)n=node.amount;
+        else if(this.selectedCount)for(let i=node.start;i<node.end;i++)if(this.isSelected(this.view.order[i]))n++;
+        node.selectedStatus=!n?false:n===node.amount?'full':'partly';node.$selected=node.selectedStatus==='full';
+      }
+    }
+    getSelectedCount(){return this.selectedCount;}
+    isItemSelected(id){const slot=this.storage.slotById(id);return slot!==undefined&&this.isSelected(slot);}
+    getSelection(){
+      const items=[];
+      if(this.selectedCount)for(let i=0;i<this.storage.length;i++)if(this.isSelected(i))items.push(this.getItemById(this.storage.idAt(i)));
+      return items;
+    }
+    getPrevVisibleRowIndex(i){return this.getPrevPageVisibleRowIndex(i,1);}
+    getNextVisibleRowIndex(i){return this.getNextPageVisibleRowIndex(i,1);}
+    getPrevPageVisibleRowIndex(i,n){for(let j=i-1;j>=0;j--)if(!this.getItemByRowIndex(j)?.$isGroupRow&&!--n)return j;}
+    getNextPageVisibleRowIndex(i,n){for(let j=i+1;j<this.view.length;j++)if(!this.getItemByRowIndex(j)?.$isGroupRow&&!--n)return j;}
+
+    setById(id,key,value){
+      const slot=this.storage.slotById(id);if(slot===undefined)return false;
+      const changes=typeof key==='object'?Object.entries(key):[[key,value]];
+      const events=[];
+      for(const [field,next] of changes){
+        const oldValue=this.storage.get(field,slot);this.storage.set(field,slot,next);
+        if(oldValue!==next)events.push({id:String(id),key:field,value:next,oldValue});
+      }
+      const changed = new Set(events.map(event=>event.key));
+      for (const field of changed) if (this.indexFields.includes(field)) this.refreshIndex(field);
+      const affectsView = this.rowGroups.some(key=>changed.has(key)) ||
+        this.aggregations.some(ag=>changed.has(ag.index)) ||
+        [...this.sorters,...this.filters].some(({column})=>column.getter || changed.has(column.index));
+      if (affectsView) this.rebuild();
+      const item=this.getItemById(id);
+      for(const event of events){ this.onChange?.({...event,item}); this.onGridChange?.({...event,item}); }
+      return item;
+    }
+    // Structural mutations repack columns, not row objects. O(N) by design.
+    replaceSlots(length,readSlot,added=[]) {
+      const old=this.storage, oldSelected=this.selected, oldCount=this.selectedCount;
+      const next=new ColumnStorage([]);
+      next.length=length;
+      next.readIds(length,i=>{const s=readSlot(i);return s>=0?old.idAt(s):added[-s-1].id;});
+      const fields=new Set(old.columns.keys());
+      for(const row of added)for(const key of Object.keys(row))if(!['id','rowIndex','originalRowIndex','$selected','$rowGroupValue','$isGroupRow'].includes(key))fields.add(key);
+      for(const key of fields)next.columns.set(key,ColumnStorage.encode(length,i=>{
+        const s=readSlot(i);return s>=0?old.get(key,s):added[-s-1][key];
+      }));
+      this.storage=next;this.selected=null;this.selectedCount=0;
+      if(oldCount)for(let i=0;i<length;i++){const s=readSlot(i);if(s>=0&&(oldSelected[s>>>3]&(1<<(s&7))))this.setSelected(i,true);}
+      this.view=null;this.previous=null;this.retired=null;this.buildIndexes();this.rebuild();this.memorizePrevRowIndexesMap();
+    }
+    add(items,position) {
+      const rows=(Array.isArray(items)?items:[items]).map(item=>({...item}));
+      const ids=new Set();let seed=this.storage.length;
+      for(const row of rows){
+        if(row.id===undefined){while(this.storage.slotById(seed)!==undefined||ids.has(String(seed)))seed++;row.id=String(seed++);}
+        const id=String(row.id);if(ids.has(id)||this.storage.slotById(id)!==undefined)throw new Error('Duplicate row id: '+id);ids.add(id);
+      }
+      const pos=Math.max(0,Math.min(this.storage.length,typeof position==='object'?position.originalRowIndex:position??this.storage.length));
+      this.replaceSlots(this.storage.length+rows.length,i=>i<pos?i:i<pos+rows.length?-(i-pos)-1:i-rows.length,rows);
+    }
+    remove(rows) {
+      const list=Array.isArray(rows)?rows:[rows], removed=new Set();
+      for(const row of list){
+        const slot=this.storage.slotById(typeof row==='object'?row.id:row);
+        if(slot!==undefined)removed.add(slot);
+      }
+      if(!removed.size)return;
+      const keep=new Uint32Array(this.storage.length-removed.size);
+      for(let i=0,j=0;i<this.storage.length;i++)if(!removed.has(i))keep[j++]=i;
+      this.replaceSlots(keep.length,i=>keep[i]);
+    }
+    releaseRetiredView(){this.retired=null;this.previous=this.view;}
+    destroy(){if(this.grid) throw new Error('Destroy the grid before destroying its BigDataStore');this.storage=null;this.view=null;this.previous=null;this.retired=null;this.indexes.clear();this.selected=null;this.groupDetails=Object.create(null);this.groupDetailsForFiltering=this.groupDetails;this.expandedGroups=Object.create(null);this.expansionOverrides.clear();this.filters=[];this.sorters=[];}
+  }
+
+  Fancy.BigDataStore=BigDataStore;
+})();
+
+(() => {
   const {
     BODY_VERTICAL_SCROLL,
     BODY_VERTICAL_SCROLL_CONTAINER,
@@ -4674,6 +5469,9 @@ Fancy.copyText = (text) => {
         }
       }
 
+      const externalStore = config.store;
+      if(externalStore !== undefined && !externalStore?.[Symbol.for('fg-grid.BigDataStore')]) throw new TypeError('store must be a BigDataStore');
+      if(externalStore && config.data !== undefined) throw new Error('Use either data or store, not both');
       let data = [];
       switch (Fancy.typeOf(config.data)){
         case 'array':
@@ -4708,7 +5506,8 @@ Fancy.copyText = (text) => {
         delete config.rowGroupExpanded;
       }
 
-      me.initStore(storeConfig);
+      me.initStore(storeConfig, externalStore, config.columns || []);
+      delete config.store;
 
       delete config.data;
 
@@ -4718,8 +5517,13 @@ Fancy.copyText = (text) => {
       const text = this.lang[key];
       return params ? text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match) : text;
     }
-    initStore(config) {
-      this.store = new Fancy.Store(config);
+    initStore(config, externalStore, columns) {
+      if (externalStore) {
+        externalStore.attach(this, config, columns);
+        this.store = externalStore;
+      } else {
+        this.store = new Fancy.Store(config);
+      }
     }
     ons() {
       const me = this;
@@ -4789,7 +5593,7 @@ Fancy.copyText = (text) => {
 
       store.$dontDropExpandedGroups = true;
 
-      store.setData(me.cloneData === false ? data : structuredClone(data));
+      store.setData(store.isColumnar || me.cloneData === false ? data : structuredClone(data));
       me.updateHeaderCheckboxSelection();
       me.reRender();
       delete store.$dontDropExpandedGroups;
@@ -4799,7 +5603,7 @@ Fancy.copyText = (text) => {
       const store = me.store;
       const scroller = me.scroller;
 
-      if(me.store.rowGroups.length){
+      if(me.store.rowGroups.length && !store.isColumnar){
         me.reConfigRowGroups();
       } else {
         me.terminateVisibleRows();
@@ -4814,6 +5618,7 @@ Fancy.copyText = (text) => {
 
         me.renderVisibleRows();
         store.memorizePrevRowIndexesMap();
+        store.releaseRetiredView?.();
       }
     }
     destroy(){
@@ -4832,6 +5637,7 @@ Fancy.copyText = (text) => {
       }
 
       if(Fancy.gridsMap.get(me.id) === me) Fancy.gridsMap.delete(me.id);
+      me.store.detach?.(me);
       me.destroyToolPanels?.();
       me.destroyBars?.();
       if(me.sideBarEl){
@@ -4890,8 +5696,8 @@ Fancy.copyText = (text) => {
     }
     getCellParams(cell){
       const row = cell.parentElement;
-      const rowId = Number(row.getAttribute('row-id'));
-      const rowIndex = Number(row.getAttribute('row-id'));
+      const rowId = row.getAttribute('row-id');
+      const rowIndex = Number(row.getAttribute('row-index'));
       const columnIndex = Number(cell.getAttribute('col-index'));
       const columnId = cell.getAttribute('col-id');
 
@@ -4923,6 +5729,12 @@ Fancy.copyText = (text) => {
     remove(rows){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) {
+        store.remove(rows);
+        me.reRender();
+        me.updateHeaderCheckboxesSelection();
+        return;
+      }
       rows = me.$processRowsToRemove(rows);
 
       if (rows.length === 0) return;
@@ -5065,6 +5877,11 @@ Fancy.copyText = (text) => {
       const store = me.store;
 
       store.add(items, position);
+      if (store.isColumnar) {
+        me.reRender();
+        me.updateHeaderCheckboxesSelection();
+        return;
+      }
       delete store.$isOriginalDataIndexesSet;
 
       if(store.rowGroups.length){
@@ -5102,6 +5919,11 @@ Fancy.copyText = (text) => {
     setById(id, index, value){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) {
+        store.setById(id, index, value);
+        me.reRender();
+        return;
+      }
       const row = me.renderedRowsIdMap.get(id);
       const flashChangesColors = me.flashChangesColors;
       const rowIndex = row?.getAttribute('row-index');
@@ -5153,7 +5975,7 @@ Fancy.copyText = (text) => {
       row && me.rowCellsUpdateWithColumnRender(row, me.flashChanges);
     }
     getItemById(id) {
-      return this.store.idItemMap[id];
+      return this.store.getItemById(id);
     }
     getItem(rowIndex){
       const item = this.store.getItemByRowIndex(rowIndex);
@@ -5162,11 +5984,27 @@ Fancy.copyText = (text) => {
     getData(){
       const me = this;
       const store = me.store;
+      if (store.isColumnar) return store.getData();
       const data = store.displayedData || store.data;
 
       return data;
     }
+    scrollToRow(rowIndex){
+      if(!Number.isSafeInteger(rowIndex) || rowIndex < 0 || rowIndex >= this.store.getDisplayedDataTotal()) return false;
+      const scroller = this.scroller;
+      scroller.calcMaxScrollTop();
+      scroller.scrollTop = Math.min(rowIndex * this.rowHeight, scroller.maxScrollTop);
+      scroller.updateScrollTop();
+      scroller.syncBodyScroll();
+      this.renderVisibleRows();
+      this.removeNotNeededRows();
+      return true;
+    }
+    getDataRange(start = 0, count = 100){
+      return this.store.getDataRange(start, count);
+    }
     getColumnData(column){
+      if(this.store.isColumnar) return this.store.getColumnData(column);
       const me = this;
       const columnData = [];
 
@@ -5181,6 +6019,7 @@ Fancy.copyText = (text) => {
       return columnData;
     }
     getUniqueColumnData(column){
+      if(this.store.isColumnar) return this.store.getUniqueColumnData(column);
       const me = this;
       const columnData = me.getColumnData(column);
       const dataSet = new Set(columnData);
@@ -7711,12 +8550,8 @@ Fancy.copyText = (text) => {
       }
 
       const rowEl = div(ROW);
-
-      if (me.rowHeight !== 28) {
-        rowEl.style.height = `${me.rowHeight}px`;
-      }
-
-      const prevIndex = me.store.prevIdRowIndexesMap.get(item.id);
+      if (item.$isGroupRow) return me.renderRowGroup(item.rowIndex,item);
+      const prevIndex = (me.store.getPrevRowIndexById(item.id) ?? item.rowIndex);
       const index = item.rowIndex;
 
       let positionY;
@@ -7887,7 +8722,7 @@ Fancy.copyText = (text) => {
       let rowIndex = item.rowIndex;
 
       if (prevPosition) {
-        rowIndex = me.store.prevIdRowIndexesMap.get(item.id);
+        rowIndex = (me.store.getPrevRowIndexById(item.id) ?? item.rowIndex);
       }
 
       let positionY = rowIndex * me.rowHeight;
@@ -7954,7 +8789,7 @@ Fancy.copyText = (text) => {
     },
     updateRowGroupCellExpandedCls(group){
       const cell = this.bodyEl.querySelector(`div[row-group="${group.replaceAll('-', '$').replaceAll('/', '-')}"] .${ROW_GROUP_CELL}`);
-      cell.classList.toggle(ROW_GROUP_EXPANDED_CELL);
+      cell?.classList.toggle(ROW_GROUP_EXPANDED_CELL);
     },
     updateAllRowGroupCellsExtendedCls(){
       const me = this;
@@ -7964,6 +8799,7 @@ Fancy.copyText = (text) => {
         const $rowGroupValue = row.getAttribute('row-group').replaceAll('-', '/').replaceAll('$', '-');
         const cell = row.querySelector(`.${ROW_GROUP_CELL}`);
         const expanded = me.store.expandedGroups[$rowGroupValue];
+        if (!cell) return;
         const hasExpandedCls = cell.classList.contains(ROW_GROUP_EXPANDED_CELL);
 
         if(expanded && !hasExpandedCls){
@@ -8039,7 +8875,7 @@ Fancy.copyText = (text) => {
           const row = cell.closest(`.${ROW}`);
           if (!row) return;
           const itemId = row.getAttribute('row-id');
-          const item = me.store.idItemMap[itemId];
+          const item = me.store.getItemById(itemId);
 
           if (!item) return;
 
@@ -8341,7 +9177,8 @@ Fancy.copyText = (text) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             !me.actualRowsIdSet.has(item.id) && itemsToRemove.push(item);
 
@@ -8352,7 +9189,8 @@ Fancy.copyText = (text) => {
           clearTimeout(me.timeOutRemoveRows);
 
           me.timeOutRemoveRows = setTimeout(() => {
-            itemsToRemove.forEach(item => me.removeDomRowById(item.id));
+            itemsToRemove.forEach(item => { if (!me.actualRowsIdSet.has(item.id)) me.removeDomRowById(item.id); });
+            me.store.releaseRetiredView?.();
 
             me.sorting = false;
           }, 500);
@@ -8815,7 +9653,8 @@ Fancy.copyText = (text) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             if (!me.actualRowsIdSet.has(item.id)) {
               itemsToRemove.push(item);
@@ -8828,7 +9667,8 @@ Fancy.copyText = (text) => {
           clearTimeout(me.timeOutRemoveRows);
 
           me.timeOutRemoveRows = setTimeout(() => {
-            itemsToRemove.forEach(item => me.removeDomRowById(item.id));
+            itemsToRemove.forEach(item => { if (!me.actualRowsIdSet.has(item.id)) me.removeDomRowById(item.id); });
+            me.store.releaseRetiredView?.();
 
             me.filtering = false;
           }, 500);
@@ -9019,7 +9859,8 @@ Fancy.copyText = (text) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             if (!me.actualRowsIdSet.has(item.id)) itemsToRemove.push(item);
 
@@ -9029,6 +9870,7 @@ Fancy.copyText = (text) => {
 
           itemsToRemove.forEach(item => {
             const rowEl = me.renderedRowsIdMap.get(item.id);
+            if (!rowEl) return;
             rowEl.style.zIndex = '0';
             rowEl.style.opacity = '0';
           });
@@ -9040,7 +9882,8 @@ Fancy.copyText = (text) => {
           });
 
           me.timeOutRemoveRows = setTimeout(() => {
-            itemsToRemove.forEach(item => me.removeDomRowById(item.id));
+            itemsToRemove.forEach(item => { if (!me.actualRowsIdSet.has(item.id)) me.removeDomRowById(item.id); });
+            me.store.releaseRetiredView?.();
 
             newExpendedRowEls.forEach(rowEl => {
               rowEl.style['z-index'] = '';
@@ -9301,6 +10144,7 @@ Fancy.copyText = (text) => {
 
       me.renderVisibleRows();
       store.memorizePrevRowIndexesMap();
+      store.releaseRetiredView?.();
 
       me.grouping = false;
     }
@@ -9652,7 +10496,7 @@ Fancy.copyText = (text) => {
       const itemId = row.getAttribute('row-id');
       const column = me.columns[columnIndex];
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
 
@@ -9669,7 +10513,7 @@ Fancy.copyText = (text) => {
       const itemId = row.getAttribute('row-id');
       const column = me.columns[columnIndex];
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
       const rowCheckBoxes = row.querySelectorAll(`div.${CELL_SELECTION} input.${INPUT_CHECKBOX}`);
@@ -9688,7 +10532,7 @@ Fancy.copyText = (text) => {
       const row = inputEl.closest(`.${ROW_GROUP}`);
       const itemId = row.getAttribute('row-id');
       const store = me.store;
-      const item = store.idItemMap[itemId];
+      const item = store.getItemById(itemId);
       const selected = !item.$selected;
       const group = item.$rowGroupValue;
 
@@ -9697,7 +10541,7 @@ Fancy.copyText = (text) => {
 
       me.updateHeaderCheckboxesSelection();
 
-      store.groupsChildren[group].forEach(child => {
+      if (!store.isColumnar) store.groupsChildren[group].forEach(child => {
         const childRow = me.bodyEl.querySelector(`[row-id="${child.id}"]`);
 
         if(!childRow) return;
@@ -9731,7 +10575,7 @@ Fancy.copyText = (text) => {
         const checkBoxEl = row.querySelector(`.${ROW_GROUP_CELL_SELECTION} .${INPUT_CHECKBOX}`);
         const groupDetail = store.filters.length? store.groupDetailsForFiltering[group] : store.groupDetails[group];
 
-        if (!groupDetail) return;
+        if (!groupDetail || !checkBoxEl) return;
 
         const groupSelectedStatus = groupDetail.selectedStatus;
 
@@ -9759,8 +10603,8 @@ Fancy.copyText = (text) => {
 
       me.bodyEl.querySelectorAll(`.${ROW}`).forEach(row => {
         const itemId = row.getAttribute('row-id');
-        const item = store.idItemMap[itemId];
-        if(!item) console.error(`FG-Grid: store.idItemMap does not contain ${itemId}`);
+        const item = store.getItemById(itemId);
+        if(!item) return;
 
         const selected = item.$selected;
         const checkBoxEl = row.querySelector(`.${CELL_SELECTION} .${INPUT_CHECKBOX}`);
@@ -9858,7 +10702,7 @@ Fancy.copyText = (text) => {
 
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const prevRowIndex = store.getPrevVisibleRowIndex(secondActiveCellRowIndex);
 
       if(prevRowIndex === undefined) return;
@@ -9879,7 +10723,7 @@ Fancy.copyText = (text) => {
 
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const nextRowIndex = store.getNextVisibleRowIndex(secondActiveCellRowIndex);
 
       if (nextRowIndex === undefined) return;
@@ -9901,7 +10745,7 @@ Fancy.copyText = (text) => {
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
       const columnIndex = me.getPrevVisibleColumnIndex(me.secondActiveCellColumnIndex);
-      const rowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const rowIndex = store.getRowIndexById(me.secondActiveCellRowId);
 
       if (columnIndex === undefined) return;
 
@@ -9920,7 +10764,7 @@ Fancy.copyText = (text) => {
       if(!me.activeCell || me.activeCellColumnIndex === undefined || me.activeCellRowId === undefined) return;
 
       const columnIndex = me.getNextVisibleColumnIndex(me.secondActiveCellColumnIndex);
-      const rowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const rowIndex = store.getRowIndexById(me.secondActiveCellRowId);
 
       if (columnIndex === undefined) return;
 
@@ -10153,7 +10997,7 @@ Fancy.copyText = (text) => {
 
       const store = me.store;
       const checkBoxEl = column.headerCheckboxSelectionEl;
-      const selectedAmount = store.selectedItemsMap.size;
+      const selectedAmount = store.getSelectedCount();
 
       if(selectedAmount){
         if(store.getDataTotal() === selectedAmount){
@@ -10180,17 +11024,13 @@ Fancy.copyText = (text) => {
       me.updateRowsAndCheckBoxes();
     },
     getSelection(){
-      const items = [];
-
-      this.store.selectedItemsMap.forEach(item => !item.$isGroupRow && items.push(item));
-
-      return items;
+      return this.store.getSelection();
     },
     generateCellsSelectionRange(){
       const me = this;
       const store = me.store;
-      const activeCellRowIndex = store.idRowIndexesMap.get(me.activeCellRowId);
-      const secondActiveCellRowIndex = store.idRowIndexesMap.get(me.secondActiveCellRowId);
+      const activeCellRowIndex = store.getRowIndexById(me.activeCellRowId);
+      const secondActiveCellRowIndex = store.getRowIndexById(me.secondActiveCellRowId);
       const rows = [];
       const columns = [];
 
@@ -10306,7 +11146,7 @@ Fancy.copyText = (text) => {
         if (!row) return;
 
         const itemId = row.getAttribute('row-id');
-        const item = me.store.idItemMap[itemId];
+        const item = me.store.getItemById(itemId);
         const columnIndex = Number(me.activeCellEl.getAttribute('col-index'));
         const column = me.columns[columnIndex];
         const rowIndex = row.getAttribute('row-index');
@@ -10439,7 +11279,7 @@ Fancy.copyText = (text) => {
 
         const rowIndex = rowEl.getAttribute('row-index');
         const itemId = rowEl.getAttribute('row-id');
-        const item = store.idItemMap[itemId];
+        const item = store.getItemById(itemId);
         const columnIndex = Number(me.activeCellEl.getAttribute('col-index'));
         const column = me.columns[columnIndex];
 
@@ -10549,7 +11389,7 @@ Fancy.copyText = (text) => {
             const column = me.columns[columnIndex];
             const row = cell.closest(`.${ROW}`);
             const itemId = row.getAttribute('row-id');
-            const item = me.store.idItemMap[itemId];
+            const item = me.store.getItemById(itemId);
             const value = item[column.index];
 
             if(column.type === 'boolean' && column.editable){
@@ -11149,7 +11989,7 @@ Fancy.copyText = (text) => {
       let row = cell.closest(`.${ROW}`);
       let itemId = row.getAttribute('row-id');
       let rowIndex = row.getAttribute('row-index');
-      let item = me.store.idItemMap[itemId];
+      let item = me.store.getItemById(itemId);
       const rowTop = Fancy.getTranslateY(row);
       let value = item[column.index];
       let valueBeforeEdit = value;
@@ -11182,9 +12022,22 @@ Fancy.copyText = (text) => {
           column = me.columns[columnIndex];
           rowIndex = row.getAttribute('row-index');
           itemId = row.getAttribute('row-id');
-          item = me.store.idItemMap[itemId];
+          item = me.store.getItemById(itemId);
         }
 
+        if (me.store.isColumnar) {
+          if (column.setter) {
+            const before = {...item};
+            column.setter({item,column,rowIndex,columnIndex,value,cell,newValue:value});
+            const changes = {};
+            for (const key of Object.keys(item)) {
+              if (!['id','rowIndex','originalRowIndex','$selected','$rowGroupValue'].includes(key) && item[key] !== before[key]) changes[key] = item[key];
+            }
+            if (Object.keys(changes).length) me.store.setById(itemId,changes);
+          } else me.store.setById(itemId,column.index,value);
+          me.reRender();
+          return;
+        }
         if(column.setter){
           const params = {
             item,
@@ -11411,7 +12264,7 @@ Fancy.copyText = (text) => {
 
         if(flash && !cell.style.backgroundColor){
           cellStyle.transition = 'background-color 2000ms';
-          cellStyle.backgroundColor = me.flashChangesColors[me.store.selectedItemsMap.has(itemId)?1:0];
+          cellStyle.backgroundColor = me.flashChangesColors[me.store.isItemSelected(itemId)?1:0];
 
           setTimeout(() => cellStyle.backgroundColor = '');
 
@@ -11445,7 +12298,8 @@ Fancy.copyText = (text) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           me.renderedRowsIdMap.forEach((rowEl, id) => {
-            const item = me.store.idItemMap[id];
+            const item = me.store.getItemById(id);
+            if (!item) { me.removeDomRowById(id); return; }
 
             me.actualRowsIdSet.has(item.id) && me.updateRowPosition(item);
           });
@@ -14035,6 +14889,7 @@ Fancy.copyText = (text) => {
         sideBar: true,
         grid: {
           getUniqueColumnData: () => {
+            if (me.grid.store.isColumnar) return me.grid.store.getUniqueColumnData(column);
             const values = new Set();
             for(const item of me.grid.store.data){
               values.add(column.getter ? column.getter({
@@ -14697,7 +15552,7 @@ Fancy.copyText = (text) => {
             count: displayed === count ? count.toLocaleString() : displayed.toLocaleString() + ' / ' + count.toLocaleString()
           });
         } else if(item.type === 'selectionCount'){
-          const selected = store.rowGroups.length ? me.grid.getSelection().length : store.selectedItemsMap.size;
+          const selected = store.isColumnar ? store.getSelectedCount() : store.rowGroups.length ? me.grid.getSelection().length : store.getSelectedCount();
           item.textEl.textContent = me.grid.getLangText('selectionCount', { count: selected.toLocaleString() });
         }
       });

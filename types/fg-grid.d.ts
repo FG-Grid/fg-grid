@@ -1,3 +1,4 @@
+import { BigDataStore, BigDataStoreConfig, ColumnarSource } from './grid/BigDataStore';
 import { Column, RenderParams } from './grid/Column';
 import { Grid, GridConfig, SideBarConfig, SideBarPanel, SideBarPosition, BarPosition, BarConfig, BarItemType, BarItemDef, BarItemConfig, BarItemInstance, BarInstance, BarItemContext } from './grid/Grid';
 
@@ -10,6 +11,7 @@ interface CurrencyParams {
 
 declare const Fancy : {
   Grid: typeof Grid;
+  BigDataStore: typeof BigDataStore;
   version: string;
   cls: {
     HIDDEN: string;
@@ -197,6 +199,9 @@ declare const Fancy : {
 export {
   Fancy,
   Grid,
+  BigDataStore,
+  BigDataStoreConfig,
+  ColumnarSource,
   Column,
   GridConfig,
   SideBarConfig,
